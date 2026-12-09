@@ -1,0 +1,84 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/return-core",
+    "crates/return-syntax",
+    "crates/return-lsp",
+    "crates/return-plugins",
+    "crates/return-ui",
+    "crates/return-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT OR Apache-2.0"
+authors = ["return contributors"]
+repository = "https://github.com/return-editor/return"
+description = "Cross-platform minimalist monochrome code editor in Rust with 100% local storage."
+
+[workspace.dependencies]
+# Core text engine & local I/O
+ropey = "1.6"
+memmap2 = "0.9"
+encoding_rs = "0.8"
+regex = "1.11"
+ignore = "0.4"
+grep-regex = "0.1"
+grep-searcher = "0.1"
+nucleo-matcher = "0.3"
+ec4rs = "1.1"
+jsonc-parser = { version = "0.26", features = ["serde"] }
+directories = "5.0"
+notify = "7.0"
+sha2 = "0.10"
+hex = "0.4"
+uuid = { version = "1.11", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# Async, serialization, errors, local tracing
+tokio = { version = "1.42", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Syntax & LSP (Phase 2)
+tree-sitter = "0.24"
+tree-sitter-highlight = "0.24"
+libloading = "0.8"
+syntect = { version = "5.2", default-features = false, features = ["default-fancy"] }
+lsp-types = "0.97"
+
+# Git, Terminal, Diff & WASM Plugins (Phase 3)
+extism = "1.9"
+gix = { version = "0.68", default-features = false, features = ["basic", "status"] }
+portable-pty = "0.8"
+similar = "2.6"
+
+# Desktop shell & CLI
+tauri = { version = "2.2", features = [] }
+tauri-build = { version = "2.0", features = [] }
+tauri-plugin-single-instance = "2.2"
+tauri-plugin-dialog = "2.2"
+tauri-plugin-fs = "2.2"
+clap = { version = "4.5", features = ["derive"] }
+
+# Testing & benchmarks
+criterion = { version = "0.5", features = ["html_reports"] }
+proptest = "1.5"
+tempfile = "3.14"
+
+# Internal workspace crates
+return-core = { path = "crates/return-core" }
+return-syntax = { path = "crates/return-syntax" }
+return-lsp = { path = "crates/return-lsp" }
+return-plugins = { path = "crates/return-plugins" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

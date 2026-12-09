@@ -1,0 +1,37 @@
+[package]
+name = "return-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rope-backed text engine, undo tree, multi-cursor, regex search, and 100% local storage for return."
+
+[dependencies]
+ropey.workspace = true
+memmap2.workspace = true
+encoding_rs.workspace = true
+regex.workspace = true
+ignore.workspace = true
+grep-regex.workspace = true
+grep-searcher.workspace = true
+nucleo-matcher.workspace = true
+ec4rs.workspace = true
+jsonc-parser.workspace = true
+directories.workspace = true
+sha2.workspace = true
+hex.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+return-syntax.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+
+[[bench]]
+name = "editor_benchmarks"
+harness = false

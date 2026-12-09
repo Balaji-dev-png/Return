@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "return",
+  "version": "0.1.0",
+  "identifier": "dev.return-editor.return",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "return",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 820,
+        "minHeight": 540,
+        "decorations": false,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage", "msi", "nsis"],
+    "shortDescription": "Minimal monochrome code editor in Rust",
+    "longDescription": "Cross-platform minimalist monochrome code editor built with Rust, ropey, and 100% local data storage."
+  }
+}

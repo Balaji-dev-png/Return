@@ -1,0 +1,6 @@
+{
+  "name": "return",
+  "description": "A cross-platform minimalist monochrome code editor built in Rust with Tauri v2, ropey text engine, and 100% local storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

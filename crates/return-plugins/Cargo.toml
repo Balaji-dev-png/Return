@@ -1,0 +1,22 @@
+[package]
+name = "return-plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Extism/Wasmtime sandboxed local WASM plugins, hybrid Git (gitoxide + git CLI), portable-pty terminal, task runner, and DAP client."
+
+[dependencies]
+extism.workspace = true
+gix.workspace = true
+portable-pty.workspace = true
+similar.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
