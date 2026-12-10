@@ -17,8 +17,8 @@
   --diag-warn: #525252;
   --hatch-line: rgba(0, 0, 0, 0.14);
   --diff-added-bg: rgba(0, 0, 0, 0.055);
-  --font-ui: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-ui: "Poppins", "Segoe UI", "Ubuntu", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", "Cascadia Code", "DejaVu Sans Mono", Consolas, monospace;
 }
 
 .dark {

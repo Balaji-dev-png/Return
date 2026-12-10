@@ -8,11 +8,13 @@ interface PlatformSecurityModalProps {
   workspaceTrusted: boolean;
   autoUpdateOptIn: boolean;
   crashReportingOptIn: boolean;
+  sandboxMode?: 'standard' | 'linux-bwrap' | 'windows-restricted';
   credentials: LocalCredentialItem[];
   onClose: () => void;
   onToggleWorkspaceTrust: () => void;
   onToggleAutoUpdate: () => void;
   onToggleCrashReporting: () => void;
+  onChangeSandboxMode?: (mode: 'standard' | 'linux-bwrap' | 'windows-restricted') => void;
   onAddCredential: (item: LocalCredentialItem) => void;
   onDeleteCredential: (id: string) => void;
   onLogEvent: (channel: 'Security', level: 'INFO' | 'WARN', message: string) => void;
@@ -23,11 +25,13 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
   workspaceTrusted,
   autoUpdateOptIn,
   crashReportingOptIn,
+  sandboxMode = 'standard',
   credentials,
   onClose,
   onToggleWorkspaceTrust,
   onToggleAutoUpdate,
   onToggleCrashReporting,
+  onChangeSandboxMode,
   onAddCredential,
   onDeleteCredential,
   onLogEvent,
@@ -40,6 +44,17 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
   const [updateCheckResult, setUpdateCheckResult] = useState<string | null>(null);
 
   if (!open) return null;
+
+  const defenderExclusionCmd =
+    'Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\\return\\run-cache"';
+  const linuxBwrapCmd =
+    'sudo apt install -y bubblewrap  # Fedora: sudo dnf install -y bubblewrap | Arch: sudo pacman -S bubblewrap';
+
+  const handleCopyCommand = (id: string, cmd: string) => {
+    void navigator.clipboard?.writeText(cmd);
+    setCopiedId(id);
+    window.setTimeout(() => setCopiedId(null), 1500);
+  };
 
   const handleSaveCred = (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,7 +124,7 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
             <div>
               <h2 className="text-sm font-semibold tracking-tight">Security, OS Keyring Vault &amp; Platform Policy</h2>
               <p className="text-[11px] text-neutral-500">
-                Telemetry permanently OFF · Local-only OS keyring (`keyring` crate) · Opt-in updates &amp; crash dumps
+                Telemetry permanently OFF · Windows Credential Manager / Linux Secret Service (D-Bus) with headless fallback
               </p>
             </div>
           </div>
@@ -186,6 +201,103 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
               >
                 {crashReportingOptIn ? 'OPT-IN ON' : 'OFF'}
               </button>
+            </div>
+          </div>
+
+          {/* Execution Isolation & Opt-In Sandboxing (Windows x64 / Linux x64) */}
+          <div className="border border-neutral-300 dark:border-neutral-800 text-xs">
+            <div className="px-3 py-2 border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 flex items-center justify-between text-[11px] uppercase tracking-wider font-medium">
+              <span>Execution Isolation &amp; Opt-In Sandboxing</span>
+              <span className="font-mono text-[10px] text-neutral-500">NO SILENT UAC / SUDO</span>
+            </div>
+            <div className="p-3 space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(
+                  [
+                    {
+                      id: 'standard',
+                      label: 'Standard',
+                      detail: 'Job Object / setsid pgid kill-tree',
+                    },
+                    {
+                      id: 'linux-bwrap',
+                      label: 'Linux bwrap',
+                      detail: 'Mount + PID + net namespace',
+                    },
+                    {
+                      id: 'windows-restricted',
+                      label: 'Win Restricted',
+                      detail: 'Restricted Token + Job limits',
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const active = sandboxMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        onChangeSandboxMode?.(opt.id);
+                        onLogEvent(
+                          'Security',
+                          'INFO',
+                          `Switched code runner isolation mode to ${opt.label} (${opt.detail}).`
+                        );
+                      }}
+                      className={`p-2 border text-left transition-colors ${
+                        active
+                          ? 'border-neutral-900 dark:border-neutral-100 bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black'
+                          : 'border-neutral-300 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-900'
+                      }`}
+                    >
+                      <div className="font-mono text-[11px] font-medium">{opt.label}</div>
+                      <div
+                        className={`text-[10px] mt-0.5 ${
+                          active ? 'text-neutral-300 dark:text-neutral-700' : 'text-neutral-500'
+                        }`}
+                      >
+                        {opt.detail}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-1.5 pt-1 border-t border-neutral-200 dark:border-neutral-800">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-wider text-neutral-500">
+                      Windows Defender / SmartScreen (Compiled Run Cache — Manual Admin PowerShell Only)
+                    </div>
+                    <div className="font-mono text-[10px] truncate">{defenderExclusionCmd}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCommand('defender-cmd', defenderExclusionCmd)}
+                    className="px-2 py-1 border border-neutral-300 dark:border-neutral-800 font-mono text-[10px] shrink-0 flex items-center gap-1 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                  >
+                    {copiedId === 'defender-cmd' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    Copy
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-wider text-neutral-500">
+                      Linux Bubblewrap Install (Optional Opt-In Sandbox)
+                    </div>
+                    <div className="font-mono text-[10px] truncate">{linuxBwrapCmd}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCommand('bwrap-cmd', linuxBwrapCmd)}
+                    className="px-2 py-1 border border-neutral-300 dark:border-neutral-800 font-mono text-[10px] shrink-0 flex items-center gap-1 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                  >
+                    {copiedId === 'bwrap-cmd' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    Copy
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 

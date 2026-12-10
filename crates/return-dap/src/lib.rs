@@ -9,6 +9,8 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum DapError {
+    #[error("Workspace is in Restricted Mode; trust workspace before launching debugger")]
+    UntrustedWorkspace,
     #[error("Invalid launch.json: {0}")]
     InvalidLaunchConfig(String),
     #[error("Unknown adapter: {0}")]
@@ -25,6 +27,8 @@ pub enum DapAdapterKind {
     CodeLldb,
     JsDebug,
     Debugpy,
+    Delve,
+    Gdb,
 }
 
 impl DapAdapterKind {
@@ -33,25 +37,71 @@ impl DapAdapterKind {
             Self::CodeLldb => "lldb",
             Self::JsDebug => "pwa-node",
             Self::Debugpy => "python",
+            Self::Delve => "go",
+            Self::Gdb => "gdb",
         }
     }
 
     pub fn binary_name(&self) -> &'static str {
-        match self {
-            Self::CodeLldb => "codelldb",
-            Self::JsDebug => "node",
-            Self::Debugpy => "python3",
+        self.binary_name_for_os(cfg!(windows))
+    }
+
+    /// Returns the OS-appropriate debug adapter executable for Windows x64 or Linux x64.
+    pub fn binary_name_for_os(&self, is_windows: bool) -> &'static str {
+        match (self, is_windows) {
+            (Self::CodeLldb, true) => "codelldb.exe",
+            (Self::CodeLldb, false) => "codelldb",
+            (Self::JsDebug, true) => "node.exe",
+            (Self::JsDebug, false) => "node",
+            (Self::Debugpy, true) => "py",
+            (Self::Debugpy, false) => "python3",
+            (Self::Delve, true) => "dlv.exe",
+            (Self::Delve, false) => "dlv",
+            (Self::Gdb, true) => "gdb.exe",
+            (Self::Gdb, false) => "gdb",
+        }
+    }
+
+    pub fn launch_args_for_os(&self, is_windows: bool) -> Vec<&'static str> {
+        match (self, is_windows) {
+            (Self::Debugpy, true) => vec!["-3", "-m", "debugpy.adapter"],
+            (Self::Debugpy, false) => vec!["-m", "debugpy.adapter"],
+            (Self::Delve, _) => vec!["dap"],
+            (Self::Gdb, _) => vec!["-i", "dap"],
+            _ => vec![],
         }
     }
 
     pub fn from_type_str(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
-            "lldb" | "codelldb" | "rust" => Some(Self::CodeLldb),
+            "lldb" | "codelldb" | "rust" | "cppdbg" => Some(Self::CodeLldb),
             "node" | "pwa-node" | "js-debug" | "javascript" | "typescript" => Some(Self::JsDebug),
             "python" | "debugpy" => Some(Self::Debugpy),
+            "go" | "dlv" | "delve" => Some(Self::Delve),
+            "gdb" | "c" | "cpp" => Some(Self::Gdb),
             _ => None,
         }
     }
+}
+
+/// Validates Workspace Trust and resolves the OS-specific adapter command for a `LaunchConfig`.
+pub fn resolve_launch_adapter(
+    cfg: &LaunchConfig,
+    workspace_trusted: bool,
+    is_windows: bool,
+) -> DapResult<(String, Vec<String>)> {
+    if !workspace_trusted {
+        return Err(DapError::UntrustedWorkspace);
+    }
+    let kind = DapAdapterKind::from_type_str(&cfg.adapter_type)
+        .ok_or_else(|| DapError::UnknownAdapter(cfg.adapter_type.clone()))?;
+    Ok((
+        kind.binary_name_for_os(is_windows).to_string(),
+        kind.launch_args_for_os(is_windows)
+            .into_iter()
+            .map(ToOwned::to_owned)
+            .collect(),
+    ))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -299,5 +349,30 @@ mod tests {
             interpolate_logpoint("Hit line {line} in {mode}", &locals),
             "Hit line 42 in \"monochrome\""
         );
+    }
+
+    #[test]
+    fn resolves_os_specific_dap_adapters_and_enforces_trust() {
+        let cfg = LaunchConfig {
+            name: "Python".into(),
+            adapter_type: "python".into(),
+            request: "launch".into(),
+            program: Some("app.py".into()),
+            args: vec![],
+            cwd: None,
+            pre_launch_task: None,
+            env: HashMap::new(),
+        };
+        assert!(matches!(
+            resolve_launch_adapter(&cfg, false, true),
+            Err(DapError::UntrustedWorkspace)
+        ));
+        let (win_bin, win_args) = resolve_launch_adapter(&cfg, true, true).unwrap();
+        assert_eq!(win_bin, "py");
+        assert_eq!(win_args, vec!["-3", "-m", "debugpy.adapter"]);
+
+        let (lin_bin, lin_args) = resolve_launch_adapter(&cfg, true, false).unwrap();
+        assert_eq!(lin_bin, "python3");
+        assert_eq!(lin_args, vec!["-m", "debugpy.adapter"]);
     }
 }

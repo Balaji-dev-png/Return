@@ -429,20 +429,155 @@ export function parseSideloadedExtensionFile(
 }
 
 // ---------------------------------------------------------------------------
-// 2. KEYBINDINGS — "when" Clause Evaluator & Standard/Vim/Emacs/Sublime
+// 2. KEYBINDINGS — Windows & Linux Ctrl-Only + Linux DE Conflict Detection
 // ---------------------------------------------------------------------------
 
-export function isMacPlatform(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+export function detectHostDesktopOs(): 'windows' | 'linux' {
+  if (typeof navigator === 'undefined') return 'linux';
+  const ua = `${navigator.platform || ''} ${navigator.userAgent || ''}`;
+  return /Win/i.test(ua) ? 'windows' : 'linux';
 }
 
-export function formatShortcutForOs(chord: string, macOverride?: string): string {
-  const mac = isMacPlatform();
-  if (mac) {
-    return macOverride ?? chord.replace(/Ctrl\+/g, 'Cmd+').replace(/Alt\+/g, 'Opt+');
+export function resolveDefaultEolForOs(policy?: 'auto' | 'CRLF' | 'LF'): 'CRLF' | 'LF' {
+  if (policy === 'CRLF' || policy === 'LF') return policy;
+  return detectHostDesktopOs() === 'windows' ? 'CRLF' : 'LF';
+}
+
+export function normalizeCtrlChord(chord: string): string {
+  return chord
+    .replace(/Cmd\+/gi, 'Ctrl+')
+    .replace(/Meta\+/gi, 'Ctrl+')
+    .replace(/Opt\+/gi, 'Alt+')
+    .trim();
+}
+
+export function formatShortcutForOs(chord: string): string {
+  return normalizeCtrlChord(chord);
+}
+
+export function detectLinuxDeConflicts(entries: KeybindingEntry[]): import('../types/editor').LinuxDeConflictItem[] {
+  const conflicts: import('../types/editor').LinuxDeConflictItem[] = [];
+  for (const rule of entries) {
+    const k = normalizeCtrlChord(rule.key).toLowerCase();
+    if (k === 'ctrl+alt+up' || k === 'ctrl+alt+down') {
+      conflicts.push({
+        ruleId: rule.id,
+        key: rule.key,
+        command: rule.command,
+        desktopEnvironment: 'GNOME / KDE / XFCE',
+        reason: 'Linux desktop environments often bind Ctrl+Alt+Up/Down to switch workspaces.',
+        suggestedRebind: k.endsWith('up') ? 'Shift+Alt+Up' : 'Shift+Alt+Down',
+      });
+    } else if (k === 'ctrl+alt+left' || k === 'ctrl+alt+right') {
+      conflicts.push({
+        ruleId: rule.id,
+        key: rule.key,
+        command: rule.command,
+        desktopEnvironment: 'GNOME / Cinnamon / XFCE',
+        reason: 'Ctrl+Alt+Left/Right switches virtual desktops on many Linux window managers.',
+        suggestedRebind: k.endsWith('left') ? 'Ctrl+PageUp' : 'Ctrl+PageDown',
+      });
+    } else if (k === 'ctrl+alt+l') {
+      conflicts.push({
+        ruleId: rule.id,
+        key: rule.key,
+        command: rule.command,
+        desktopEnvironment: 'GNOME / KDE / Cinnamon',
+        reason: 'Ctrl+Alt+L triggers desktop screen lock on most Linux distributions.',
+        suggestedRebind: 'Ctrl+Shift+Alt+L',
+      });
+    } else if (k === 'ctrl+shift+u') {
+      conflicts.push({
+        ruleId: rule.id,
+        key: rule.key,
+        command: rule.command,
+        desktopEnvironment: 'IBus / GTK / Wayland IME',
+        reason: 'Ctrl+Shift+U activates Unicode hex input in GTK/IBus on Linux.',
+        suggestedRebind: 'Ctrl+Alt+U',
+      });
+    } else if (k === 'alt+drag' || k === 'alt+click') {
+      conflicts.push({
+        ruleId: rule.id,
+        key: rule.key,
+        command: rule.command,
+        desktopEnvironment: 'X11 / KDE / XFCE',
+        reason: 'Window managers commonly reserve Alt+Drag for moving windows.',
+        suggestedRebind: 'Ctrl+Alt+Click',
+      });
+    }
   }
-  return chord;
+  return conflicts;
+}
+
+const WINDOWS_RESERVED_NAMES = new Set([
+  'CON',
+  'PRN',
+  'AUX',
+  'NUL',
+  'COM1',
+  'COM2',
+  'COM3',
+  'COM4',
+  'COM5',
+  'COM6',
+  'COM7',
+  'COM8',
+  'COM9',
+  'LPT1',
+  'LPT2',
+  'LPT3',
+  'LPT4',
+  'LPT5',
+  'LPT6',
+  'LPT7',
+  'LPT8',
+  'LPT9',
+]);
+
+export function inspectClientPlatformPath(
+  raw: string,
+  targetOs: 'windows' | 'linux'
+): import('../types/editor').ClientPlatformPathInfo {
+  const trimmed = raw.trim();
+  const isUnc = trimmed.startsWith('\\\\') || trimmed.startsWith('//');
+  const hasDriveLetter = /^[a-zA-Z]:[\\/]/.test(trimmed);
+  const warnings: string[] = [];
+
+  let windowsReservedName: string | null = null;
+  for (const segment of trimmed.split(/[\\/]+/)) {
+    if (!segment) continue;
+    const stem = segment.split('.')[0].toUpperCase();
+    if (WINDOWS_RESERVED_NAMES.has(stem)) {
+      windowsReservedName = segment;
+      warnings.push(
+        `Windows reserved device name "${segment}" is forbidden on NTFS/FAT32 (CON, NUL, PRN, AUX, COM1-9, LPT1-9).`
+      );
+      break;
+    }
+    if (segment.endsWith('.') || segment.endsWith(' ')) {
+      warnings.push(
+        `Segment "${segment}" ends with a trailing dot or space, which Windows Win32 APIs reject.`
+      );
+    }
+  }
+
+  const needsWindowsLongPathPrefix =
+    trimmed.length >= 248 && !trimmed.startsWith('\\\\?\\');
+  if (targetOs === 'windows' && needsWindowsLongPathPrefix) {
+    warnings.push(
+      `Path length (${trimmed.length} chars) approaches Windows MAX_PATH (260); return-core automatically prefixes \\\\?\\ on save.`
+    );
+  }
+
+  return {
+    normalized: trimmed,
+    isUnc,
+    hasDriveLetter,
+    needsWindowsLongPathPrefix,
+    windowsReservedName,
+    caseSensitiveFs: targetOs === 'linux',
+    warnings,
+  };
 }
 
 export function evaluateWhenClause(
@@ -529,22 +664,23 @@ export function evaluateWhenClause(
 
 export function getDefaultKeybindings(keymap: KeymapMode): KeybindingEntry[] {
   const core: KeybindingEntry[] = [
-    { id: 'kb-cmd-palette', key: 'Ctrl+Shift+P', mac: 'Cmd+Shift+P', command: 'workbench.action.showCommands', label: 'Show All Commands', when: '', source: 'default' },
-    { id: 'kb-quick-open', key: 'Ctrl+P', mac: 'Cmd+P', command: 'workbench.action.quickOpen', label: 'Quick Open File', when: '', source: 'default' },
-    { id: 'kb-save', key: 'Ctrl+S', mac: 'Cmd+S', command: 'workbench.action.files.save', label: 'Save File', when: 'editorTextFocus', source: 'default' },
-    { id: 'kb-find', key: 'Ctrl+F', mac: 'Cmd+F', command: 'actions.find', label: 'Find in File', when: 'editorFocus', source: 'default' },
-    { id: 'kb-replace', key: 'Ctrl+H', mac: 'Cmd+Opt+F', command: 'editor.action.startFindReplaceAction', label: 'Replace in File', when: 'editorFocus', source: 'default' },
-    { id: 'kb-search-ws', key: 'Ctrl+Shift+F', mac: 'Cmd+Shift+F', command: 'workbench.action.findInFiles', label: 'Search Across Files', when: '', source: 'default' },
-    { id: 'kb-next-match', key: 'Ctrl+D', mac: 'Cmd+D', command: 'editor.action.addSelectionToNextFindMatch', label: 'Add Selection to Next Find Match', when: 'editorTextFocus', source: 'default' },
-    { id: 'kb-select-all-occ', key: 'Ctrl+Shift+L', mac: 'Cmd+Shift+L', command: 'editor.action.selectHighlights', label: 'Select All Occurrences', when: 'editorTextFocus', source: 'default' },
-    { id: 'kb-toggle-comment', key: 'Ctrl+/', mac: 'Cmd+/', command: 'editor.action.commentLine', label: 'Toggle Line Comment', when: 'editorTextFocus && !editorReadonly', source: 'default' },
-    { id: 'kb-format-doc', key: 'Shift+Alt+F', mac: 'Shift+Opt+F', command: 'editor.action.formatDocument', label: 'Format Document', when: 'editorTextFocus && !editorReadonly', source: 'default' },
+    { id: 'kb-cmd-palette', key: 'Ctrl+Shift+P', command: 'workbench.action.showCommands', label: 'Show All Commands', when: '', source: 'default' },
+    { id: 'kb-quick-open', key: 'Ctrl+P', command: 'workbench.action.quickOpen', label: 'Quick Open File', when: '', source: 'default' },
+    { id: 'kb-save', key: 'Ctrl+S', command: 'workbench.action.files.save', label: 'Save File', when: 'editorTextFocus', source: 'default' },
+    { id: 'kb-find', key: 'Ctrl+F', command: 'actions.find', label: 'Find in File', when: 'editorFocus', source: 'default' },
+    { id: 'kb-replace', key: 'Ctrl+H', command: 'editor.action.startFindReplaceAction', label: 'Replace in File', when: 'editorFocus', source: 'default' },
+    { id: 'kb-search-ws', key: 'Ctrl+Shift+F', command: 'workbench.action.findInFiles', label: 'Search Across Files', when: '', source: 'default' },
+    { id: 'kb-next-match', key: 'Ctrl+D', command: 'editor.action.addSelectionToNextFindMatch', label: 'Add Selection to Next Find Match', when: 'editorTextFocus', source: 'default' },
+    { id: 'kb-select-all-occ', key: 'Ctrl+Shift+L', command: 'editor.action.selectHighlights', label: 'Select All Occurrences', when: 'editorTextFocus', source: 'default' },
+    { id: 'kb-cursor-below', key: 'Ctrl+Alt+Down', command: 'editor.action.insertCursorBelow', label: 'Insert Cursor Below', when: 'editorTextFocus', source: 'default' },
+    { id: 'kb-toggle-comment', key: 'Ctrl+/', command: 'editor.action.commentLine', label: 'Toggle Line Comment', when: 'editorTextFocus && !editorReadonly', source: 'default' },
+    { id: 'kb-format-doc', key: 'Shift+Alt+F', command: 'editor.action.formatDocument', label: 'Format Document', when: 'editorTextFocus && !editorReadonly', source: 'default' },
     { id: 'kb-goto-def', key: 'F12', command: 'editor.action.revealDefinition', label: 'Go to Definition', when: 'editorTextFocus', source: 'default' },
     { id: 'kb-rename', key: 'F2', command: 'editor.action.rename', label: 'Rename Symbol', when: 'editorTextFocus && !editorReadonly', source: 'default' },
-    { id: 'kb-build-task', key: 'Ctrl+Shift+B', mac: 'Cmd+Shift+B', command: 'workbench.action.tasks.build', label: 'Run Build Task', when: 'workspaceTrusted', source: 'default' },
-    { id: 'kb-debug-start', key: 'F5', command: 'workbench.action.debug.start', label: 'Start / Continue Debugging', when: 'workspaceTrusted', source: 'default' },
-    { id: 'kb-terminal', key: 'Ctrl+`', mac: 'Ctrl+`', command: 'workbench.action.terminal.toggleTerminal', label: 'Toggle Integrated Terminal', when: '', source: 'default' },
-    { id: 'kb-monolith', key: 'Ctrl+Alt+M', mac: 'Cmd+Opt+M', command: 'return.toggleMonolithMode', label: 'Toggle Monolith Overlay Mode', when: '', source: 'default' },
+    { id: 'kb-build-task', key: 'Ctrl+Shift+B', command: 'workbench.action.tasks.build', label: 'Run Build Task', when: 'workspaceTrusted', source: 'default' },
+    { id: 'kb-run-file', key: 'F5', command: 'return.runActiveFile', label: 'Run Active File / Start Debugging', when: 'workspaceTrusted', source: 'default' },
+    { id: 'kb-terminal', key: 'Ctrl+`', command: 'workbench.action.terminal.toggleTerminal', label: 'Toggle Integrated Terminal', when: '', source: 'default' },
+    { id: 'kb-monolith', key: 'Ctrl+Alt+M', command: 'return.toggleMonolithMode', label: 'Toggle Monolith Overlay Mode', when: '', source: 'default' },
   ];
 
   if (keymap === 'vim') {
@@ -561,10 +697,10 @@ export function getDefaultKeybindings(keymap: KeymapMode): KeybindingEntry[] {
     );
   } else if (keymap === 'sublime') {
     core.push(
-      { id: 'kb-sub-join', key: 'Ctrl+J', mac: 'Cmd+J', command: 'editor.action.joinLines', label: 'Sublime: Join Lines', when: 'editorTextFocus && !editorReadonly', source: 'sublime' },
-      { id: 'kb-sub-dup', key: 'Ctrl+Shift+D', mac: 'Cmd+Shift+D', command: 'editor.action.copyLinesDownAction', label: 'Sublime: Duplicate Line', when: 'editorTextFocus && !editorReadonly', source: 'sublime' },
-      { id: 'kb-sub-del', key: 'Ctrl+Shift+K', mac: 'Cmd+Shift+K', command: 'editor.action.deleteLines', label: 'Sublime: Delete Line', when: 'editorTextFocus && !editorReadonly', source: 'sublime' },
-      { id: 'kb-sub-swap-up', key: 'Ctrl+Shift+Up', mac: 'Cmd+Ctrl+Up', command: 'editor.action.moveLinesUpAction', label: 'Sublime: Swap Line Up', when: 'editorTextFocus && !editorReadonly', source: 'sublime' }
+      { id: 'kb-sub-join', key: 'Ctrl+J', command: 'editor.action.joinLines', label: 'Sublime: Join Lines', when: 'editorTextFocus && !editorReadonly', source: 'sublime' },
+      { id: 'kb-sub-dup', key: 'Ctrl+Shift+D', command: 'editor.action.copyLinesDownAction', label: 'Sublime: Duplicate Line', when: 'editorTextFocus && !editorReadonly', source: 'sublime' },
+      { id: 'kb-sub-del', key: 'Ctrl+Shift+K', command: 'editor.action.deleteLines', label: 'Sublime: Delete Line', when: 'editorTextFocus && !editorReadonly', source: 'sublime' },
+      { id: 'kb-sub-swap-up', key: 'Ctrl+Shift+Up', command: 'editor.action.moveLinesUpAction', label: 'Sublime: Swap Line Up', when: 'editorTextFocus && !editorReadonly', source: 'sublime' }
     );
   }
   return core;

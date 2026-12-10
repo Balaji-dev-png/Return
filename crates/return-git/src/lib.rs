@@ -142,11 +142,29 @@ impl LocalGitRepo {
         }
     }
 
+    /// Resolves the local `git` executable (checks Git for Windows default path if not in PATH).
+    pub fn resolve_git_binary() -> String {
+        #[cfg(windows)]
+        {
+            for candidate in [
+                r"C:\Program Files\Git\cmd\git.exe",
+                r"C:\Program Files\Git\bin\git.exe",
+            ] {
+                if Path::new(candidate).is_file() {
+                    return candidate.to_string();
+                }
+            }
+        }
+        "git".to_string()
+    }
+
     fn run(&self, args: &[&str]) -> GitResult<String> {
-        let out = Command::new("git")
-            .args(args)
-            .current_dir(&self.root)
-            .output()?;
+        let mut cmd = Command::new(Self::resolve_git_binary());
+        // Enable Windows long-path support per invocation so paths >260 chars never fail git status/diff.
+        #[cfg(windows)]
+        cmd.args(["-c", "core.longpaths=true"]);
+
+        let out = cmd.args(args).current_dir(&self.root).output()?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).to_string())
         } else {
@@ -158,6 +176,20 @@ impl LocalGitRepo {
 
     pub fn init(&self) -> GitResult<String> {
         self.run(&["init"])
+    }
+
+    pub fn status_porcelain(&self) -> GitResult<String> {
+        self.run(&["status", "--porcelain=v1", "-uall"])
+    }
+
+    pub fn branches(&self) -> GitResult<Vec<String>> {
+        let raw = self.run(&["branch", "--format=%(refname:short)"])?;
+        Ok(raw
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(ToOwned::to_owned)
+            .collect())
     }
 
     pub fn clone_local(source: &str, dest: &Path) -> GitResult<String> {

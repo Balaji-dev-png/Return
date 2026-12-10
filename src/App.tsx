@@ -81,6 +81,10 @@ import {
   saveLocalSnapshot,
 } from './engine/localStore';
 import {
+  inspectClientPlatformPath,
+  resolveDefaultEolForOs,
+} from './engine/phase8Engine';
+import {
   DEFAULT_THEME_TOKENS,
   applyMonochromeThemeTokens,
   createLocalCommit,
@@ -132,6 +136,7 @@ import {
   playAudioCue,
   validateDocumentSchema,
 } from './engine/phase9Engine';
+import { getRunCommandForFile } from './engine/codeRunner';
 import {
   WorkbenchTitleBar,
   type MenuSection,
@@ -1153,6 +1158,16 @@ export default function App() {
     (path: string) => {
       const clean = path.replace(/^\/+/, '').trim();
       if (!clean) return;
+      const pathAudit = inspectClientPlatformPath(clean, 'windows');
+      if (pathAudit.windowsReservedName) {
+        notify(
+          `Blocked filename "${pathAudit.windowsReservedName}": reserved device name on Windows (CON, NUL, PRN, AUX, COM1-9, LPT1-9).`
+        );
+        return;
+      }
+      if (pathAudit.warnings.length > 0) {
+        notify(pathAudit.warnings[0]);
+      }
       const existing = files.find((f) => f.path === clean);
       if (existing) {
         selectFile(existing.id);
@@ -1167,7 +1182,7 @@ export default function App() {
         savedContent: '',
         language: detectLanguage(clean, '', languages),
         encoding: 'UTF-8',
-        eol: 'LF',
+        eol: resolveDefaultEolForOs(settings.defaultEolPolicy),
         largeFileMode: false,
         readOnly: false,
         updatedAt: Date.now(),
@@ -1177,7 +1192,7 @@ export default function App() {
       void saveLocalFileRecord(newFile);
       selectFile(newFile.id);
     },
-    [files, selectFile, languages]
+    [files, selectFile, languages, settings.defaultEolPolicy, notify]
   );
 
   const handleRenameFile = useCallback(
@@ -1869,6 +1884,54 @@ export default function App() {
     setBottomTab('terminal');
     setTerminalCommandRequest({ text, token: Date.now() + Math.random() });
   }, []);
+
+  const handleRunActiveFile = useCallback(
+    (fileId?: string) => {
+      if (!workbench.workspaceTrusted) {
+        setTrustModalOpen(true);
+        notify('Restricted Mode: Trust workspace to run code');
+        return;
+      }
+      const target = files.find((f) => f.id === (fileId ?? focusedFile?.id));
+      if (!target) {
+        notify('No active code file to run');
+        return;
+      }
+      if (target.isBinary) {
+        notify(`Cannot execute binary file: ${target.name}`);
+        return;
+      }
+      const isMd =
+        target.language === 'markdown' ||
+        target.name.toLowerCase().endsWith('.md') ||
+        target.name.toLowerCase().endsWith('.markdown');
+      if (isMd) {
+        setEditorViewModeByFile((prev) => ({ ...prev, [target.id]: 'markdown-split' }));
+        notify(`Opened live preview for ${target.name}`);
+        return;
+      }
+      const activeRemote = remoteData.activeTarget;
+      const wslDistro =
+        activeRemote.kind === 'wsl' ? activeRemote.label.replace(/^WSL:\s*/i, '') : undefined;
+      const cmd = getRunCommandForFile(target, undefined, wslDistro);
+      setBottomTab('terminal');
+      setTerminalCommandRequest({ text: cmd, token: Date.now() + Math.random() });
+      appendLog('Tasks', 'INFO', `Executed \`${cmd}\``);
+      if (settings.audioCues) {
+        playAudioCue('taskDone');
+      }
+      notify(wslDistro ? `Running ${target.name} in WSL (${wslDistro})` : `Running ${target.name}`);
+    },
+    [
+      workbench.workspaceTrusted,
+      files,
+      focusedFile,
+      remoteData.activeTarget,
+      settings.audioCues,
+      appendLog,
+      notify,
+    ]
+  );
 
   const handleJumpToFilePathLine = useCallback(
     (filePath: string, line: number, col = 0) => {
@@ -2974,8 +3037,14 @@ export default function App() {
         label: uiStrings.menus.run,
         items: [
           {
+            label: 'Run Active File',
+            shortcut: 'Ctrl+Alt+N',
+            onSelect: () => handleRunActiveFile(),
+          },
+          {
             label: dapState.running ? 'Continue Debugging (DAP)' : 'Start Debugging (DAP)',
             shortcut: 'F5',
+            dividerBefore: true,
             onSelect: () => {
               setBottomTab('debug');
               if (dapState.running) handleContinueDebug();
@@ -3131,6 +3200,7 @@ export default function App() {
       handleRestartDebug,
       handleStopDebug,
       handleTriggerRunBuildTask,
+      handleRunActiveFile,
       openSpecialTab,
     ]
   );
@@ -3731,6 +3801,13 @@ export default function App() {
         run: handleTriggerRunBuildTask,
       },
       {
+        id: 'run-active-file',
+        category: 'Run',
+        label: 'Run: Run Active File in Terminal',
+        shortcut: 'Ctrl+Alt+N',
+        run: () => handleRunActiveFile(),
+      },
+      {
         id: 'tasks-configure-json',
         category: 'Tasks',
         label: 'Tasks: Open tasks.json & Auto-Detected Tasks',
@@ -3871,6 +3948,7 @@ export default function App() {
       handleGitStashPush,
       handleGitSync,
       handleTriggerRunBuildTask,
+      handleRunActiveFile,
       handleStartDebug,
       handleContinueDebug,
       handleStopDebug,
@@ -3952,7 +4030,10 @@ export default function App() {
         return;
       }
 
-      if (mod && e.altKey && !e.shiftKey && key === 'm') {
+      if (mod && e.altKey && !e.shiftKey && key === 'n') {
+        e.preventDefault();
+        handleRunActiveFile();
+      } else if (mod && e.altKey && !e.shiftKey && key === 'm') {
         e.preventDefault();
         setWorkbench((p) => ({ ...p, monolithMode: !p.monolithMode }));
       } else if (mod && e.altKey && !e.shiftKey && key === 'b') {
@@ -3989,6 +4070,19 @@ export default function App() {
       } else if (mod && e.shiftKey && key === 'd') {
         e.preventDefault();
         setBottomTab((t) => (t === 'debug' ? null : 'debug'));
+      } else if (mod && e.shiftKey && key === 'v') {
+        if (focusedFile) {
+          e.preventDefault();
+          const cur = getEffectiveViewMode(focusedFile);
+          const next: EditorViewMode =
+            cur === 'code'
+              ? 'markdown-split'
+              : cur === 'markdown-split'
+                ? 'markdown-preview'
+                : 'code';
+          setEditorViewModeByFile((prev) => ({ ...prev, [focusedFile.id]: next }));
+          notify(`Markdown preview mode: ${next}`);
+        }
       } else if (mod && e.shiftKey && key === 'm') {
         e.preventDefault();
         if (workbench.monolithMode) {
@@ -4094,6 +4188,7 @@ export default function App() {
     handleRestartDebug,
     handleStopDebug,
     handleTriggerRunBuildTask,
+    handleRunActiveFile,
   ]);
 
   const themeKey = `${resolvedDark ? 'dark' : 'light'}-${settings.highContrast ? 'hc' : 'std'}-${themeTokens.darkCanvas}-${themeTokens.lightCanvas}`;
@@ -4417,6 +4512,7 @@ export default function App() {
                       }
                       onSetGridLayout={setGridLayout}
                       onCloseGroup={() => closeEditorGroup(group.id)}
+                      onRunActiveFile={handleRunActiveFile}
                     />
 
                     {activeTabId === '__special__:search-editor' ? (
@@ -4912,6 +5008,7 @@ export default function App() {
         workspaceTrusted={workbench.workspaceTrusted}
         autoUpdateOptIn={Boolean(settings.autoUpdateOptIn)}
         crashReportingOptIn={Boolean(settings.crashReportingOptIn)}
+        sandboxMode={settings.sandboxMode ?? 'standard'}
         credentials={vaultEntries}
         onClose={() => setPlatformSecurityOpen(false)}
         onToggleWorkspaceTrust={() => {
@@ -4928,6 +5025,9 @@ export default function App() {
           const next = !settings.crashReportingOptIn;
           handlePatchSettings({ crashReportingOptIn: next });
           appendLog('Security', 'INFO', `Opt-in Crash Reporting ${next ? 'enabled' : 'disabled'}.`);
+        }}
+        onChangeSandboxMode={(mode) => {
+          handlePatchSettings({ sandboxMode: mode });
         }}
         onAddCredential={(item) => {
           setVaultEntries((prev) => [item, ...prev]);

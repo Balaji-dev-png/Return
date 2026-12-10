@@ -174,6 +174,61 @@ pub fn wsl_path_to_windows(wsl_path: &str) -> RemoteResult<String> {
     })
 }
 
+/// Deep WSL UNC path (`\\wsl.localhost\<distro>\home\...` or `\\wsl$\<distro>\home\...`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WslUncPath {
+    pub distro: String,
+    pub linux_path: String,
+}
+
+/// Parses a Windows WSL UNC path (`\\wsl.localhost\Ubuntu-24.04\home\dev\app` or
+/// `\\wsl$\Ubuntu-24.04\home\dev\app`) into `(distro, linux_path)`.
+pub fn parse_wsl_unc_path(raw: &str) -> RemoteResult<WslUncPath> {
+    let trimmed = raw.trim().replace('/', "\\");
+    let rest = trimmed
+        .strip_prefix(r"\\wsl.localhost\")
+        .or_else(|| trimmed.strip_prefix(r"\\wsl$\"))
+        .ok_or_else(|| {
+            RemoteError::WslPath(format!("Not a WSL UNC path (`\\\\wsl.localhost\\...`): {raw}"))
+        })?;
+    let mut parts = rest.splitn(2, '\\');
+    let distro = parts
+        .next()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| RemoteError::WslPath("Missing WSL distro name in UNC path".into()))?
+        .to_string();
+    let tail = parts.next().unwrap_or("").replace('\\', "/");
+    let linux_path = if tail.is_empty() {
+        "/".to_string()
+    } else {
+        format!("/{}", tail.trim_start_matches('/'))
+    };
+    Ok(WslUncPath { distro, linux_path })
+}
+
+/// Formats `(distro, linux_path)` as a canonical Windows 11/10 WSL UNC path.
+pub fn format_wsl_unc_path(distro: &str, linux_path: &str) -> String {
+    let clean = linux_path.trim_start_matches('/').replace('/', "\\");
+    if clean.is_empty() {
+        format!(r"\\wsl.localhost\{distro}")
+    } else {
+        format!(r"\\wsl.localhost\{distro}\{clean}")
+    }
+}
+
+/// Builds `wsl.exe` arguments to execute a command inside a specific WSL distribution & directory.
+pub fn build_wsl_exec_args(distro: &str, linux_cwd: &str, argv: &[String]) -> Vec<String> {
+    let mut out = vec![
+        "-d".to_string(),
+        distro.to_string(),
+        "--cd".to_string(),
+        linux_cwd.to_string(),
+        "--".to_string(),
+    ];
+    out.extend(argv.iter().cloned());
+    out
+}
+
 /// Formats a normalized workspace URI for a RemoteTarget.
 pub fn format_remote_uri(target: &RemoteTarget) -> String {
     match target {
@@ -234,5 +289,15 @@ Host *
         assert_eq!(wsl, "/mnt/c/Users/dev/return");
         let win = wsl_path_to_windows(&wsl).unwrap();
         assert_eq!(win, r"C:\Users\dev\return");
+
+        let unc = parse_wsl_unc_path(r"\\wsl.localhost\Ubuntu-24.04\home\dev\proj").unwrap();
+        assert_eq!(unc.distro, "Ubuntu-24.04");
+        assert_eq!(unc.linux_path, "/home/dev/proj");
+        assert_eq!(
+            format_wsl_unc_path(&unc.distro, &unc.linux_path),
+            r"\\wsl.localhost\Ubuntu-24.04\home\dev\proj"
+        );
+        let exec = build_wsl_exec_args("Ubuntu-24.04", "/home/dev/proj", &["python3".into(), "main.py".into()]);
+        assert_eq!(exec, vec!["-d", "Ubuntu-24.04", "--cd", "/home/dev/proj", "--", "python3", "main.py"]);
     }
 }

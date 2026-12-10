@@ -54,6 +54,7 @@ export function detectLanguage(
   if (lower.endsWith('.ts') || lower.endsWith('.tsx')) return 'typescript';
   if (lower.endsWith('.js') || lower.endsWith('.jsx') || lower.endsWith('.mjs')) return 'javascript';
   if (lower.endsWith('.json') || lower.endsWith('.jsonc')) return 'jsonc';
+  if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
   if (lower.endsWith('.toml')) return 'toml';
   if (lower.endsWith('.py')) return 'python';
   if (lower.endsWith('.go')) return 'go';

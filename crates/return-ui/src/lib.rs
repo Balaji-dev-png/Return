@@ -1,22 +1,53 @@
-use return_core::{
-    atomic_write, find_in_buffer, search_workspace, BufferMetadata, BufferMatch, DocumentBuffer,
-    EditorSettings, LocalHistoryEntry, LocalStorage, SearchQuery, SessionManifest, ViewportSlice,
-    WorkspaceMatch,
+pub mod platform_hooks;
+pub mod updater;
+
+pub use platform_hooks::{
+    apply_pre_init_platform_hooks, probe_display_and_a11y_status, DisplayAndA11yStatus,
 };
-use return_lsp::{run_local_formatter, LanguageServerConfig, LspClient};
+pub use updater::{build_updater_plan, detect_runtime_package_format, PackageFormat, UpdaterFormatPlan};
+
+use return_core::{
+    atomic_write, detect_linux_de_conflicts, find_in_buffer, inspect_platform_path,
+    linux_inotify_help, probe_os_keyring_status, search_workspace, BufferMatch, BufferMetadata,
+    DocumentBuffer, EditorSettings, KeybindingRule, KeyringBackendStatus, LinuxDeConflict,
+    LocalCredentialVault, LocalHistoryEntry, LocalStorage, PlatformDirs, PlatformPathInfo,
+    PrivacyAndPlatformPolicy, SearchQuery, SessionManifest, TargetOs, ViewportSlice,
+    WatcherDiagnostic, WorkspaceMatch,
+};
+use return_lsp::{
+    bundled_language_servers, run_local_formatter, BundledLspServer, LanguageServerConfig,
+    LspClient,
+};
 use return_plugins::{
     compute_text_diff, git_blame_file, git_stage_and_commit, inspect_repo_status, run_local_task,
     BlameLine, DiffLine, GitStatusSummary, LocalTaskDefinition, PluginManifest, TaskOutput,
     TerminalManager, WasmPluginHost,
 };
-use return_syntax::{
-    parse_language_jsonc, LanguageDefinition, LanguageRegistry, StyledSpan, TextMateFallbackEngine,
+use return_remote::{
+    parse_ssh_config, parse_wsl_unc_path, windows_path_to_wsl, wsl_path_to_windows, SshHostEntry,
+    WslUncPath,
 };
+use return_dap::{parse_launch_json, resolve_launch_adapter, LaunchConfig, LaunchFile};
+use return_ext_bridge::{build_isolated_node_args, NodeBridgeConfig};
+use return_git::LocalGitRepo;
+use return_runner::{
+    detect_host_linux_distro, parse_clickable_error_links, plan_file_run,
+    probe_sandbox_capabilities, resolve_toolchain_binary, run_fixture_matrix,
+    wrap_command_with_sandbox, ClickableErrorLink, DetectedToolchain, LanguageRunnerSpec,
+    ManagedProcess, MatrixReport, ProcessRunOutput, ResolvedRunPlan, RunnerRegistry,
+    SandboxCapabilities, SandboxPolicy, SandboxedInvocation,
+};
+use return_syntax::{
+    parse_language_jsonc, validate_json_schema, validate_yaml_schema, LanguageDefinition,
+    LanguageRegistry, SchemaDiagnostic, StyledSpan, TextMateFallbackEngine,
+};
+use return_terminal::{ShellProfileDescriptor, ShellProfileKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::{Emitter, Manager, State};
 
 pub struct AppState {
@@ -27,6 +58,8 @@ pub struct AppState {
     lsp_clients: tokio::sync::Mutex<HashMap<String, Arc<LspClient>>>,
     plugins: Mutex<WasmPluginHost>,
     terminals: TerminalManager,
+    vault: Mutex<LocalCredentialVault>,
+    runners: RunnerRegistry,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -602,6 +635,246 @@ async fn task_run(task: LocalTaskDefinition, cwd: String) -> Result<TaskOutput, 
         .map_err(|e| e.to_string())
 }
 
+// --- Phase 9: Remote SSH/WSL, Schema Validation, Keyring Vault & Privacy Policy ---
+
+#[tauri::command]
+fn remote_parse_ssh_config(raw: String) -> Vec<SshHostEntry> {
+    parse_ssh_config(&raw)
+}
+
+#[tauri::command]
+fn remote_translate_wsl_path(input: String) -> Result<String, String> {
+    if input.starts_with("/mnt/") {
+        wsl_path_to_windows(&input).map_err(|e| e.to_string())
+    } else {
+        windows_path_to_wsl(&input).map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
+fn validate_document_schema(file_name: String, content: String) -> Vec<SchemaDiagnostic> {
+    let lower = file_name.to_ascii_lowercase();
+    if lower.ends_with(".yaml") || lower.ends_with(".yml") {
+        validate_yaml_schema(&content)
+    } else {
+        validate_json_schema(&file_name, &content)
+    }
+}
+
+#[tauri::command]
+fn get_privacy_policy() -> PrivacyAndPlatformPolicy {
+    let mut policy = PrivacyAndPlatformPolicy::default();
+    policy.enforce_zero_telemetry();
+    policy
+}
+
+#[tauri::command]
+fn keyring_set_secret(
+    account: String,
+    secret: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    state
+        .vault
+        .lock()
+        .map_err(|_| "Vault lock poisoned".to_string())?
+        .set_secret(&account, &secret)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn keyring_list_accounts(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    Ok(state
+        .vault
+        .lock()
+        .map_err(|_| "Vault lock poisoned".to_string())?
+        .list_accounts())
+}
+
+#[tauri::command]
+fn keyring_delete_secret(account: String, state: State<'_, AppState>) -> Result<bool, String> {
+    Ok(state
+        .vault
+        .lock()
+        .map_err(|_| "Vault lock poisoned".to_string())?
+        .delete_secret(&account))
+}
+
+// --- Platform Scope Override (Windows x64 & Linux x64 Only) Phase 1 IPC ---
+
+#[tauri::command]
+fn platform_inspect_path(raw: String, os: Option<TargetOs>) -> PlatformPathInfo {
+    inspect_platform_path(&raw, os.unwrap_or_else(TargetOs::current))
+}
+
+#[tauri::command]
+fn platform_get_dirs() -> Result<PlatformDirs, String> {
+    PlatformDirs::resolve().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn platform_keyring_status() -> KeyringBackendStatus {
+    probe_os_keyring_status("return-editor")
+}
+
+#[tauri::command]
+fn platform_linux_inotify_help() -> WatcherDiagnostic {
+    linux_inotify_help()
+}
+
+#[tauri::command]
+fn platform_detect_linux_de_conflicts(rules: Vec<KeybindingRule>) -> Vec<LinuxDeConflict> {
+    detect_linux_de_conflicts(&rules)
+}
+
+// --- Phase 2: Language Runner Engine, Process Isolation, Shells & Deep WSL IPC ---
+
+#[tauri::command]
+fn runner_list_specs(state: State<'_, AppState>) -> Vec<LanguageRunnerSpec> {
+    state.runners.specs().to_vec()
+}
+
+#[tauri::command]
+fn runner_plan_file(
+    file_path: String,
+    language_id: Option<String>,
+    content: String,
+    target_os: Option<TargetOs>,
+    wsl_distro: Option<String>,
+    workspace_trusted: bool,
+    state: State<'_, AppState>,
+) -> Result<ResolvedRunPlan, String> {
+    let os = target_os.unwrap_or_else(TargetOs::current);
+    let linux_distro = detect_host_linux_distro();
+    plan_file_run(
+        &state.runners,
+        &file_path,
+        language_id.as_deref(),
+        &content,
+        os,
+        wsl_distro.as_deref(),
+        workspace_trusted,
+        linux_distro.as_ref(),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn runner_execute_step(
+    program: String,
+    args: Vec<String>,
+    cwd: String,
+    stdin_data: Option<String>,
+    timeout_ms: Option<u64>,
+    workspace_trusted: bool,
+) -> Result<ProcessRunOutput, String> {
+    let proc = ManagedProcess::spawn(&program, &args, Path::new(&cwd), workspace_trusted)
+        .map_err(|e| e.to_string())?;
+    proc.run_to_completion(
+        stdin_data.as_deref(),
+        Duration::from_millis(timeout_ms.unwrap_or(30_000)),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn runner_probe_toolchain(binary: String, target_os: Option<TargetOs>) -> DetectedToolchain {
+    resolve_toolchain_binary(&binary, target_os.unwrap_or_else(TargetOs::current))
+}
+
+#[tauri::command]
+fn runner_parse_error_links(lines: Vec<String>) -> Vec<ClickableErrorLink> {
+    parse_clickable_error_links(&lines)
+}
+
+#[tauri::command]
+fn terminal_list_shell_profiles() -> Vec<ShellProfileDescriptor> {
+    ShellProfileKind::all_descriptors()
+}
+
+#[tauri::command]
+fn terminal_default_shell_profile() -> ShellProfileKind {
+    ShellProfileKind::default_for_os(TargetOs::current())
+}
+
+#[tauri::command]
+fn remote_parse_wsl_unc(raw_path: String) -> Result<WslUncPath, String> {
+    parse_wsl_unc_path(&raw_path).map_err(|e| e.to_string())
+}
+
+// --- Phase 3: Bundled LSP Catalog & Language Support Matrix Harness IPC ---
+
+#[tauri::command]
+fn lsp_list_bundled_servers() -> Vec<BundledLspServer> {
+    bundled_language_servers()
+}
+
+#[tauri::command]
+fn runner_run_fixture_matrix(repo_root: String) -> Result<MatrixReport, String> {
+    run_fixture_matrix(Path::new(&repo_root))
+}
+
+// --- Phase 4: Opt-In Sandboxing, Git Longpaths, DAP Adapters & Node Extension Bridge IPC ---
+
+#[tauri::command]
+fn sandbox_probe_capabilities(target_os: Option<TargetOs>) -> SandboxCapabilities {
+    probe_sandbox_capabilities(target_os.unwrap_or_else(TargetOs::current))
+}
+
+#[tauri::command]
+fn sandbox_wrap_command(
+    program: String,
+    args: Vec<String>,
+    policy: SandboxPolicy,
+    cache_dir: String,
+) -> Result<SandboxedInvocation, String> {
+    wrap_command_with_sandbox(&program, &args, &policy, &cache_dir)
+}
+
+#[tauri::command]
+fn git_list_branches(repo_root: String) -> Result<Vec<String>, String> {
+    LocalGitRepo::new(Path::new(&repo_root))
+        .branches()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn git_status_porcelain(repo_root: String) -> Result<String, String> {
+    LocalGitRepo::new(Path::new(&repo_root))
+        .status_porcelain()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn dap_parse_launch_json(raw: String) -> Result<LaunchFile, String> {
+    parse_launch_json(&raw).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn dap_resolve_adapter(
+    config: LaunchConfig,
+    workspace_trusted: bool,
+) -> Result<(String, Vec<String>), String> {
+    resolve_launch_adapter(&config, workspace_trusted, cfg!(windows)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn ext_bridge_validate_config(config: NodeBridgeConfig) -> Result<Vec<String>, String> {
+    build_isolated_node_args(&config).map_err(|e| e.to_string())
+}
+
+// --- Phase 5: Display Server (Wayland/X11), IME, AccessKit (UIA/AT-SPI) & Per-Format Updater IPC ---
+
+#[tauri::command]
+fn platform_display_and_a11y_status() -> DisplayAndA11yStatus {
+    probe_display_and_a11y_status()
+}
+
+#[tauri::command]
+fn updater_detect_format_plan(auto_update_opt_in: bool) -> UpdaterFormatPlan {
+    build_updater_plan(auto_update_opt_in)
+}
+
 fn parse_cli_target(arg: &str) -> CliOpenPayload {
     let parts: Vec<&str> = arg.rsplitn(3, ':').collect();
     if parts.len() == 3 {
@@ -660,6 +933,8 @@ pub fn run() {
             lsp_clients: tokio::sync::Mutex::new(HashMap::new()),
             plugins: Mutex::new(plugins),
             terminals: TerminalManager::new(),
+            vault: Mutex::new(LocalCredentialVault::new("return-editor")),
+            runners: RunnerRegistry::builtin().expect("failed to load embedded runners.toml"),
         })
         .invoke_handler(tauri::generate_handler![
             open_local_file,
@@ -699,6 +974,37 @@ pub fn run() {
             plugin_list,
             plugin_invoke,
             task_run,
+            remote_parse_ssh_config,
+            remote_translate_wsl_path,
+            remote_parse_wsl_unc,
+            validate_document_schema,
+            get_privacy_policy,
+            keyring_set_secret,
+            keyring_list_accounts,
+            keyring_delete_secret,
+            platform_inspect_path,
+            platform_get_dirs,
+            platform_keyring_status,
+            platform_linux_inotify_help,
+            platform_detect_linux_de_conflicts,
+            runner_list_specs,
+            runner_plan_file,
+            runner_execute_step,
+            runner_probe_toolchain,
+            runner_parse_error_links,
+            runner_run_fixture_matrix,
+            lsp_list_bundled_servers,
+            terminal_list_shell_profiles,
+            terminal_default_shell_profile,
+            sandbox_probe_capabilities,
+            sandbox_wrap_command,
+            git_list_branches,
+            git_status_porcelain,
+            dap_parse_launch_json,
+            dap_resolve_adapter,
+            ext_bridge_validate_config,
+            platform_display_and_a11y_status,
+            updater_detect_format_plan,
         ])
         .run(tauri::generate_context!())
         .expect("error while running return desktop shell");

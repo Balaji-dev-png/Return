@@ -1,5 +1,6 @@
-//! VS Code `keybindings.json` engine with `"when"` clause boolean evaluation,
-//! OS `Cmd`/`Ctrl` chord normalization, and Vim / Emacs / Sublime keymap presets.
+//! VS Code `keybindings.json` engine for Windows & Linux (`Ctrl`-based defaults only —
+//! zero macOS/`Cmd` paths), `"when"` clause evaluation, Vim/Emacs/Sublime presets,
+//! and Linux Desktop Environment shortcut conflict detection.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -17,13 +18,22 @@ pub enum KeymapPreset {
 pub struct KeybindingRule {
     pub id: String,
     pub key: String,
-    #[serde(default)]
-    pub mac: Option<String>,
     pub command: String,
     #[serde(default)]
     pub when: Option<String>,
     #[serde(default)]
     pub source: String,
+}
+
+/// Flags keybindings commonly intercepted by GNOME, KDE Plasma, XFCE, or Wayland compositors.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinuxDeConflict {
+    pub rule_id: String,
+    pub key: String,
+    pub command: String,
+    pub desktop_environment: String,
+    pub reason: String,
+    pub suggested_rebind: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -147,24 +157,68 @@ fn eval_atom(expr: &str, ctx: &WhenContext) -> bool {
     }
 }
 
-/// Normalizes a shortcut chord to macOS (`Cmd`) or Linux/Windows (`Ctrl`).
-pub fn format_chord_for_os(rule: &KeybindingRule, is_macos: bool) -> String {
-    if is_macos {
-        if let Some(mac) = &rule.mac {
-            return mac.clone();
-        }
-        return rule.key.replace("Ctrl+", "Cmd+");
-    }
-    rule.key.clone()
+/// Normalizes a shortcut chord strictly for Windows/Linux (`Ctrl`-based).
+pub fn normalize_ctrl_chord(chord: &str) -> String {
+    chord
+        .replace("Cmd+", "Ctrl+")
+        .replace("Meta+", "Ctrl+")
+        .trim()
+        .to_string()
 }
 
-/// Returns preset-specific default bindings (Standard, Vim, Emacs, or Sublime).
+/// Detects shortcuts known to conflict with GNOME, KDE Plasma, XFCE, and Wayland compositors.
+pub fn detect_linux_de_conflicts(rules: &[KeybindingRule]) -> Vec<LinuxDeConflict> {
+    let mut conflicts = Vec::new();
+    for rule in rules {
+        let lower = rule.key.to_ascii_lowercase().replace(' ', "");
+        if lower == "ctrl+alt+up" || lower == "ctrl+alt+down" || lower == "ctrl+alt+left" || lower == "ctrl+alt+right" {
+            let dir = lower.rsplit('+').next().unwrap_or("down");
+            conflicts.push(LinuxDeConflict {
+                rule_id: rule.id.clone(),
+                key: rule.key.clone(),
+                command: rule.command.clone(),
+                desktop_environment: "GNOME / XFCE / Cinnamon".into(),
+                reason: "Workspace switching intercepts Ctrl+Alt+Arrow globally on Linux.".into(),
+                suggested_rebind: format!("Shift+Alt+{}", dir.to_ascii_uppercase()),
+            });
+        } else if lower == "ctrl+alt+l" {
+            conflicts.push(LinuxDeConflict {
+                rule_id: rule.id.clone(),
+                key: rule.key.clone(),
+                command: rule.command.clone(),
+                desktop_environment: "GNOME / KDE / Ubuntu".into(),
+                reason: "Screen Lock intercepts Ctrl+Alt+L on most Linux desktops.".into(),
+                suggested_rebind: "Ctrl+Shift+Alt+L".into(),
+            });
+        } else if lower == "alt+drag" || lower == "alt+click" {
+            conflicts.push(LinuxDeConflict {
+                rule_id: rule.id.clone(),
+                key: rule.key.clone(),
+                command: rule.command.clone(),
+                desktop_environment: "KDE / XFCE / Window Managers".into(),
+                reason: "Alt+Drag moves windows on many X11/Wayland compositors.".into(),
+                suggested_rebind: "Shift+Alt+Drag".into(),
+            });
+        } else if lower == "ctrl+shift+u" {
+            conflicts.push(LinuxDeConflict {
+                rule_id: rule.id.clone(),
+                key: rule.key.clone(),
+                command: rule.command.clone(),
+                desktop_environment: "IBus / GTK (Ubuntu & Fedora)".into(),
+                reason: "IBus Unicode codepoint input grabs Ctrl+Shift+U before the editor.".into(),
+                suggested_rebind: "Ctrl+Alt+U".into(),
+            });
+        }
+    }
+    conflicts
+}
+
+/// Returns preset-specific Windows/Linux `Ctrl`-based default bindings.
 pub fn preset_keybindings(preset: KeymapPreset) -> Vec<KeybindingRule> {
     let mut base = vec![
         KeybindingRule {
             id: "workbench.action.showCommands".into(),
             key: "Ctrl+Shift+P".into(),
-            mac: Some("Cmd+Shift+P".into()),
             command: "workbench.action.showCommands".into(),
             when: None,
             source: "default".into(),
@@ -172,7 +226,6 @@ pub fn preset_keybindings(preset: KeymapPreset) -> Vec<KeybindingRule> {
         KeybindingRule {
             id: "workbench.action.quickOpen".into(),
             key: "Ctrl+P".into(),
-            mac: Some("Cmd+P".into()),
             command: "workbench.action.quickOpen".into(),
             when: None,
             source: "default".into(),
@@ -180,17 +233,29 @@ pub fn preset_keybindings(preset: KeymapPreset) -> Vec<KeybindingRule> {
         KeybindingRule {
             id: "editor.action.addSelectionToNextFindMatch".into(),
             key: "Ctrl+D".into(),
-            mac: Some("Cmd+D".into()),
             command: "editor.action.addSelectionToNextFindMatch".into(),
             when: Some("editorTextFocus".into()),
             source: "default".into(),
         },
         KeybindingRule {
+            id: "return.runActiveFile".into(),
+            key: "F5".into(),
+            command: "return.runActiveFile".into(),
+            when: Some("workspaceTrusted".into()),
+            source: "default".into(),
+        },
+        KeybindingRule {
             id: "workbench.action.tasks.build".into(),
             key: "Ctrl+Shift+B".into(),
-            mac: Some("Cmd+Shift+B".into()),
             command: "workbench.action.tasks.build".into(),
-            when: None,
+            when: Some("workspaceTrusted".into()),
+            source: "default".into(),
+        },
+        KeybindingRule {
+            id: "editor.action.insertCursorBelow".into(),
+            key: "Ctrl+Alt+Down".into(),
+            command: "editor.action.insertCursorBelow".into(),
+            when: Some("editorTextFocus".into()),
             source: "default".into(),
         },
     ];
@@ -201,7 +266,6 @@ pub fn preset_keybindings(preset: KeymapPreset) -> Vec<KeybindingRule> {
             base.push(KeybindingRule {
                 id: "vim.deleteLine".into(),
                 key: "d d".into(),
-                mac: None,
                 command: "editor.action.deleteLines".into(),
                 when: Some("editorTextFocus && vim.mode == 'NORMAL'".into()),
                 source: "vim".into(),
@@ -211,7 +275,6 @@ pub fn preset_keybindings(preset: KeymapPreset) -> Vec<KeybindingRule> {
             base.push(KeybindingRule {
                 id: "emacs.killLine".into(),
                 key: "Ctrl+K".into(),
-                mac: None,
                 command: "editor.action.deleteLines".into(),
                 when: Some("editorTextFocus && !editorReadonly".into()),
                 source: "emacs".into(),
@@ -221,7 +284,6 @@ pub fn preset_keybindings(preset: KeymapPreset) -> Vec<KeybindingRule> {
             base.push(KeybindingRule {
                 id: "sublime.gotoAnything".into(),
                 key: "Ctrl+P".into(),
-                mac: Some("Cmd+P".into()),
                 command: "workbench.action.quickOpen".into(),
                 when: None,
                 source: "sublime".into(),
@@ -229,7 +291,6 @@ pub fn preset_keybindings(preset: KeymapPreset) -> Vec<KeybindingRule> {
             base.push(KeybindingRule {
                 id: "sublime.joinLines".into(),
                 key: "Ctrl+J".into(),
-                mac: Some("Cmd+J".into()),
                 command: "editor.action.joinLines".into(),
                 when: Some("editorTextFocus && !editorReadonly".into()),
                 source: "sublime".into(),
@@ -237,7 +298,6 @@ pub fn preset_keybindings(preset: KeymapPreset) -> Vec<KeybindingRule> {
             base.push(KeybindingRule {
                 id: "sublime.duplicateLine".into(),
                 key: "Ctrl+Shift+D".into(),
-                mac: Some("Cmd+Shift+D".into()),
                 command: "editor.action.copyLinesDownAction".into(),
                 when: Some("editorTextFocus && !editorReadonly".into()),
                 source: "sublime".into(),
@@ -270,6 +330,13 @@ mod tests {
             "(editorReadonly || editorLangId == 'rust') && editorLangId != 'go'",
             &ctx
         ));
+    }
+
+    #[test]
+    fn detects_linux_desktop_environment_conflicts() {
+        let rules = preset_keybindings(KeymapPreset::Standard);
+        let conflicts = detect_linux_de_conflicts(&rules);
+        assert!(conflicts.iter().any(|c| c.key == "Ctrl+Alt+Down"));
     }
 
     #[test]

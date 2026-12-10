@@ -4,6 +4,7 @@ import {
   Columns2,
   Grid2x2,
   Pin,
+  Play,
   Rows2,
   X,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ interface EditorGroupTabBarProps {
   onDropTabFromGroup: (sourceGroupId: string, tabId: string, targetIndex?: number) => void;
   onSetGridLayout: (layout: EditorGridLayout) => void;
   onCloseGroup: () => void;
+  onRunActiveFile?: (fileId: string) => void;
 }
 
 export function getTabDisplayName(
@@ -57,6 +59,7 @@ export const EditorGroupTabBar: React.FC<EditorGroupTabBarProps> = ({
   onDropTabFromGroup,
   onSetGridLayout,
   onCloseGroup,
+  onRunActiveFile,
 }) => {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [dragOverBar, setDragOverBar] = useState(false);
@@ -227,8 +230,28 @@ export const EditorGroupTabBar: React.FC<EditorGroupTabBarProps> = ({
         })}
       </div>
 
-      {/* Right Group Controls: Overflow, Split Right, Split Down, 2x2 Grid, Close Group */}
+      {/* Right Group Controls: Run Code, Overflow, Split Right, Split Down, 2x2 Grid, Close Group */}
       <div className="flex items-center gap-0.5 px-1.5 border-l border-hairline shrink-0 relative">
+        {onRunActiveFile &&
+          group.activeTabId &&
+          filesById.has(group.activeTabId) &&
+          !filesById.get(group.activeTabId)?.isBinary && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onFocusGroup();
+                onRunActiveFile(group.activeTabId!);
+              }}
+              title={`Run ${filesById.get(group.activeTabId)?.name ?? 'Active File'} (Ctrl+Alt+N)`}
+              aria-label={`Run ${filesById.get(group.activeTabId)?.name ?? 'Active File'}`}
+              className="mr-1 px-2 py-0.5 border border-ink-primary bg-ink-primary text-canvas hover:opacity-85 transition-opacity duration-100 inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer"
+            >
+              <Play className="w-3 h-3 fill-current" strokeWidth={1.6} />
+              <span>Run</span>
+            </button>
+          )}
+
         <div ref={overflowRef} className="relative">
           <button
             type="button"

@@ -3253,8 +3253,8 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
                   return;
                 }
 
-                // VS Code Ctrl+Click (or Cmd+Click): Go to Definition
-                if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+                // Windows & Linux Ctrl+Click: Go to Definition
+                if (e.ctrlKey && !e.altKey) {
                   e.preventDefault();
                   setCursorOffset(clickedLogOff);
                   triggerGotoDef(clickedLogOff);

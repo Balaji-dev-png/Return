@@ -1,5 +1,6 @@
-//! Bundled language server registry (10 confirmed languages), full 12-capability LSP spec matrix,
-//! local auto-installer commands, Document Links extraction, and Semantic Tokens delta encoder.
+//! Bundled language server registry (Tier 1, 2, 3 — Windows x64 & Linux x64 only),
+//! full 12-capability LSP spec matrix, user-space install commands (zero macOS/brew),
+//! Document Links extraction, and Semantic Tokens delta encoder.
 
 use serde::{Deserialize, Serialize};
 use std::process::Command;
@@ -43,115 +44,273 @@ impl Default for LspCapabilityMatrix {
 pub struct BundledLspServer {
     pub language_id: String,
     pub display_name: String,
+    pub tier: u8,
     pub server_name: String,
     pub binary: String,
     pub args: Vec<String>,
-    pub install_command: String,
+    /// User-space install command for Windows x64 (`winget`/`rustup`/`npm`/`pip`).
+    pub windows_install_command: String,
+    /// User-space or distro install command for Linux x64 (`mise`/`rustup`/`apt`/`dnf`/`pacman`).
+    pub linux_install_command: String,
     pub grammar_engine: String, // "tree-sitter" | "textmate-fallback"
     pub capabilities: LspCapabilityMatrix,
 }
 
-/// Returns the 10 confirmed bundled language servers with auto-install commands.
+/// Returns bundled language server descriptors across Tier 1, 2, and 3 for Windows & Linux.
 pub fn bundled_language_servers() -> Vec<BundledLspServer> {
     vec![
         BundledLspServer {
             language_id: "rust".into(),
             display_name: "Rust".into(),
+            tier: 1,
             server_name: "rust-analyzer".into(),
             binary: "rust-analyzer".into(),
             args: vec![],
-            install_command: "rustup component add rust-analyzer".into(),
+            windows_install_command: "rustup component add rust-analyzer".into(),
+            linux_install_command: "rustup component add rust-analyzer".into(),
             grammar_engine: "tree-sitter".into(),
             capabilities: LspCapabilityMatrix::default(),
         },
         BundledLspServer {
             language_id: "python".into(),
             display_name: "Python".into(),
+            tier: 1,
             server_name: "pyright / ruff".into(),
             binary: "pyright-langserver".into(),
             args: vec!["--stdio".into()],
-            install_command: "pip install pyright ruff".into(),
+            windows_install_command: "py -3 -m pip install --user pyright ruff".into(),
+            linux_install_command: "python3 -m pip install --user pyright ruff".into(),
             grammar_engine: "tree-sitter".into(),
             capabilities: LspCapabilityMatrix::default(),
         },
         BundledLspServer {
             language_id: "typescript".into(),
             display_name: "TypeScript".into(),
+            tier: 1,
             server_name: "typescript-language-server".into(),
             binary: "typescript-language-server".into(),
             args: vec!["--stdio".into()],
-            install_command: "npm install -g typescript typescript-language-server".into(),
+            windows_install_command: "npm install -g typescript typescript-language-server".into(),
+            linux_install_command: "npm install -g typescript typescript-language-server".into(),
             grammar_engine: "tree-sitter".into(),
             capabilities: LspCapabilityMatrix::default(),
         },
         BundledLspServer {
             language_id: "javascript".into(),
             display_name: "JavaScript".into(),
+            tier: 1,
             server_name: "typescript-language-server".into(),
             binary: "typescript-language-server".into(),
             args: vec!["--stdio".into()],
-            install_command: "npm install -g typescript typescript-language-server".into(),
+            windows_install_command: "npm install -g typescript typescript-language-server".into(),
+            linux_install_command: "npm install -g typescript typescript-language-server".into(),
             grammar_engine: "tree-sitter".into(),
             capabilities: LspCapabilityMatrix::default(),
         },
         BundledLspServer {
-            language_id: "html".into(),
-            display_name: "HTML".into(),
-            server_name: "vscode-html-language-server".into(),
-            binary: "vscode-html-language-server".into(),
-            args: vec!["--stdio".into()],
-            install_command: "npm install -g vscode-langservers-extracted".into(),
+            language_id: "go".into(),
+            display_name: "Go".into(),
+            tier: 1,
+            server_name: "gopls".into(),
+            binary: "gopls".into(),
+            args: vec![],
+            windows_install_command: "go install golang.org/x/tools/gopls@latest".into(),
+            linux_install_command: "go install golang.org/x/tools/gopls@latest".into(),
             grammar_engine: "tree-sitter".into(),
-            capabilities: LspCapabilityMatrix::default(),
-        },
-        BundledLspServer {
-            language_id: "css".into(),
-            display_name: "CSS".into(),
-            server_name: "vscode-css-language-server".into(),
-            binary: "vscode-css-language-server".into(),
-            args: vec!["--stdio".into()],
-            install_command: "npm install -g vscode-langservers-extracted".into(),
-            grammar_engine: "tree-sitter".into(),
-            capabilities: LspCapabilityMatrix::default(),
-        },
-        BundledLspServer {
-            language_id: "json".into(),
-            display_name: "JSON".into(),
-            server_name: "vscode-json-language-server".into(),
-            binary: "vscode-json-language-server".into(),
-            args: vec!["--stdio".into()],
-            install_command: "npm install -g vscode-langservers-extracted".into(),
-            grammar_engine: "tree-sitter".into(),
-            capabilities: LspCapabilityMatrix::default(),
-        },
-        BundledLspServer {
-            language_id: "markdown".into(),
-            display_name: "Markdown".into(),
-            server_name: "marksman".into(),
-            binary: "marksman".into(),
-            args: vec!["server".into()],
-            install_command: "brew install marksman || cargo install marksman".into(),
-            grammar_engine: "textmate-fallback".into(),
             capabilities: LspCapabilityMatrix::default(),
         },
         BundledLspServer {
             language_id: "c".into(),
             display_name: "C".into(),
+            tier: 1,
             server_name: "clangd".into(),
             binary: "clangd".into(),
             args: vec!["--background-index".into()],
-            install_command: "apt install clangd || brew install llvm".into(),
+            windows_install_command: "winget install --id LLVM.LLVM --scope user".into(),
+            linux_install_command: "sudo apt install -y clangd  # or dnf install clang-tools-extra / pacman -S clang".into(),
             grammar_engine: "tree-sitter".into(),
             capabilities: LspCapabilityMatrix::default(),
         },
         BundledLspServer {
             language_id: "cpp".into(),
             display_name: "C++".into(),
+            tier: 1,
             server_name: "clangd".into(),
             binary: "clangd".into(),
             args: vec!["--background-index".into()],
-            install_command: "apt install clangd || brew install llvm".into(),
+            windows_install_command: "winget install --id LLVM.LLVM --scope user".into(),
+            linux_install_command: "sudo apt install -y clangd  # or dnf install clang-tools-extra / pacman -S clang".into(),
             grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "java".into(),
+            display_name: "Java".into(),
+            tier: 1,
+            server_name: "jdtls".into(),
+            binary: "jdtls".into(),
+            args: vec![],
+            windows_install_command: "winget install --id EclipseAdoptium.Temurin.21.JDK --scope user".into(),
+            linux_install_command: "mise use -g java@temurin-21".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "shell".into(),
+            display_name: "Shell (Bash/Zsh/Fish)".into(),
+            tier: 1,
+            server_name: "bash-language-server".into(),
+            binary: "bash-language-server".into(),
+            args: vec!["start".into()],
+            windows_install_command: "npm install -g bash-language-server".into(),
+            linux_install_command: "npm install -g bash-language-server".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "html".into(),
+            display_name: "HTML".into(),
+            tier: 1,
+            server_name: "vscode-html-language-server".into(),
+            binary: "vscode-html-language-server".into(),
+            args: vec!["--stdio".into()],
+            windows_install_command: "npm install -g vscode-langservers-extracted".into(),
+            linux_install_command: "npm install -g vscode-langservers-extracted".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "css".into(),
+            display_name: "CSS".into(),
+            tier: 1,
+            server_name: "vscode-css-language-server".into(),
+            binary: "vscode-css-language-server".into(),
+            args: vec!["--stdio".into()],
+            windows_install_command: "npm install -g vscode-langservers-extracted".into(),
+            linux_install_command: "npm install -g vscode-langservers-extracted".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "json".into(),
+            display_name: "JSON / JSONC".into(),
+            tier: 1,
+            server_name: "vscode-json-language-server".into(),
+            binary: "vscode-json-language-server".into(),
+            args: vec!["--stdio".into()],
+            windows_install_command: "npm install -g vscode-langservers-extracted".into(),
+            linux_install_command: "npm install -g vscode-langservers-extracted".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "markdown".into(),
+            display_name: "Markdown".into(),
+            tier: 1,
+            server_name: "marksman".into(),
+            binary: "marksman".into(),
+            args: vec!["server".into()],
+            windows_install_command: "winget install --id artempyanykh.marksman --scope user".into(),
+            linux_install_command: "mise use -g marksman@latest".into(),
+            grammar_engine: "textmate-fallback".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        // Tier 2 LSPs
+        BundledLspServer {
+            language_id: "ruby".into(),
+            display_name: "Ruby".into(),
+            tier: 2,
+            server_name: "solargraph".into(),
+            binary: "solargraph".into(),
+            args: vec!["stdio".into()],
+            windows_install_command: "gem install solargraph".into(),
+            linux_install_command: "gem install --user-install solargraph".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "php".into(),
+            display_name: "PHP".into(),
+            tier: 2,
+            server_name: "intelephense".into(),
+            binary: "intelephense".into(),
+            args: vec!["--stdio".into()],
+            windows_install_command: "npm install -g intelephense".into(),
+            linux_install_command: "npm install -g intelephense".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "csharp".into(),
+            display_name: "C# (.NET)".into(),
+            tier: 2,
+            server_name: "csharp-ls".into(),
+            binary: "csharp-ls".into(),
+            args: vec![],
+            windows_install_command: "dotnet tool install --global csharp-ls".into(),
+            linux_install_command: "dotnet tool install --global csharp-ls".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "lua".into(),
+            display_name: "Lua".into(),
+            tier: 2,
+            server_name: "lua-language-server".into(),
+            binary: "lua-language-server".into(),
+            args: vec![],
+            windows_install_command: "winget install --id LuaLS.lua-language-server --scope user".into(),
+            linux_install_command: "mise use -g lua-language-server@latest".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "zig".into(),
+            display_name: "Zig".into(),
+            tier: 2,
+            server_name: "zls".into(),
+            binary: "zls".into(),
+            args: vec![],
+            windows_install_command: "winget install --id zigtools.zls --scope user".into(),
+            linux_install_command: "mise use -g zls@latest".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        // Tier 3 LSPs
+        BundledLspServer {
+            language_id: "dart".into(),
+            display_name: "Dart".into(),
+            tier: 3,
+            server_name: "dart language-server".into(),
+            binary: "dart".into(),
+            args: vec!["language-server".into(), "--protocol=lsp".into()],
+            windows_install_command: "winget install --id Google.DartSDK --scope user".into(),
+            linux_install_command: "mise use -g dart@latest".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "haskell".into(),
+            display_name: "Haskell".into(),
+            tier: 3,
+            server_name: "haskell-language-server".into(),
+            binary: "haskell-language-server-wrapper".into(),
+            args: vec!["--lsp".into()],
+            windows_install_command: "ghcup install hls".into(),
+            linux_install_command: "ghcup install hls".into(),
+            grammar_engine: "tree-sitter".into(),
+            capabilities: LspCapabilityMatrix::default(),
+        },
+        BundledLspServer {
+            language_id: "sql".into(),
+            display_name: "SQL".into(),
+            tier: 3,
+            server_name: "sqls".into(),
+            binary: "sqls".into(),
+            args: vec![],
+            windows_install_command: "go install github.com/sqls-server/sqls@latest".into(),
+            linux_install_command: "go install github.com/sqls-server/sqls@latest".into(),
+            grammar_engine: "textmate-fallback".into(),
             capabilities: LspCapabilityMatrix::default(),
         },
     ]
@@ -179,7 +338,6 @@ pub struct DocumentLinkItem {
 pub fn extract_document_links(text: &str) -> Vec<DocumentLinkItem> {
     let mut links = Vec::new();
     for (line_idx, line) in text.lines().enumerate() {
-        // HTTP/HTTPS links
         if let Some(pos) = line.find("https://").or_else(|| line.find("http://")) {
             let rest = &line[pos..];
             let len = rest
@@ -195,7 +353,6 @@ pub fn extract_document_links(text: &str) -> Vec<DocumentLinkItem> {
                 });
             }
         }
-        // Relative JS/TS import or C/C++ #include
         for marker in ["from \"./", "from './", "from \"../", "from '../", "#include \""] {
             if let Some(pos) = line.find(marker) {
                 let quote_start = pos + marker.find(['"', '\'']).unwrap_or(0) + 1;
@@ -258,11 +415,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bundled_catalog_contains_all_ten_confirmed_languages() {
+    fn bundled_catalog_covers_tier1_tier2_tier3_without_macos_brew() {
         let servers = bundled_language_servers();
-        assert_eq!(servers.len(), 10);
+        assert!(servers.len() >= 20);
         assert!(servers.iter().any(|s| s.language_id == "rust" && s.server_name == "rust-analyzer"));
-        assert!(servers.iter().any(|s| s.language_id == "cpp" && s.server_name == "clangd"));
+        assert!(servers.iter().any(|s| s.language_id == "zig" && s.server_name == "zls"));
+        assert!(servers.iter().any(|s| s.language_id == "haskell"));
+        for s in &servers {
+            assert!(!s.windows_install_command.contains("brew"));
+            assert!(!s.linux_install_command.contains("brew"));
+        }
     }
 
     #[test]

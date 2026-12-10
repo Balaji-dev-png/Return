@@ -1,0 +1,397 @@
+# `return` Language Runner Registry — Windows x64 & Linux x64 (Tier 1, Tier 2, Tier 3)
+# Variables available in command templates:
+#   {file}       - absolute or workspace-relative path to the active file
+#   {dir}        - parent directory of the active file
+#   {stem}       - filename without extension
+#   {cache_bin}  - compiled binary path in user cache dir (auto-suffixed with .exe on Windows)
+#   {cache_dir}  - cache directory for compiled artifacts (e.g. javac -d)
+
+# ============================== TIER 1 ==============================
+
+[[runners]]
+id = "python"
+name = "Python"
+tier = 1
+extensions = ["py", "pyw"]
+shebang_tokens = ["python3", "python"]
+windows_candidates = ["py", "python", "python3"]
+linux_candidates = ["python3", "python"]
+windows_cmd = ["py", "-3", "{file}"]
+windows_fallback_cmd = ["python", "{file}"]
+linux_cmd = ["python3", "{file}"]
+windows_install_user = "winget install --id Python.Python.3.12 --scope user"
+linux_install_user = "mise use -g python@3.12"
+linux_apt_pkg = "python3"
+linux_dnf_pkg = "python3"
+linux_pacman_pkg = "python"
+
+[[runners]]
+id = "javascript"
+name = "JavaScript (Node.js)"
+tier = 1
+extensions = ["js", "mjs", "cjs"]
+shebang_tokens = ["node", "bun", "deno"]
+windows_candidates = ["node", "bun", "deno"]
+linux_candidates = ["node", "bun", "deno"]
+windows_cmd = ["node", "{file}"]
+linux_cmd = ["node", "{file}"]
+windows_install_user = "winget install --id OpenJS.NodeJS.LTS --scope user"
+linux_install_user = "mise use -g node@lts"
+linux_apt_pkg = "nodejs"
+linux_dnf_pkg = "nodejs"
+linux_pacman_pkg = "nodejs"
+
+[[runners]]
+id = "typescript"
+name = "TypeScript"
+tier = 1
+extensions = ["ts", "mts", "cts", "tsx"]
+shebang_tokens = ["tsx", "ts-node", "bun", "deno"]
+windows_candidates = ["tsx", "bun", "deno", "npx"]
+linux_candidates = ["tsx", "bun", "deno", "npx"]
+windows_cmd = ["npx.cmd", "--yes", "tsx", "{file}"]
+linux_cmd = ["npx", "--yes", "tsx", "{file}"]
+windows_install_user = "winget install --id OpenJS.NodeJS.LTS --scope user"
+linux_install_user = "mise use -g node@lts"
+linux_apt_pkg = "nodejs npm"
+linux_dnf_pkg = "nodejs npm"
+linux_pacman_pkg = "nodejs npm"
+
+[[runners]]
+id = "rust"
+name = "Rust"
+tier = 1
+extensions = ["rs"]
+shebang_tokens = []
+windows_candidates = ["rustc", "cargo"]
+linux_candidates = ["rustc", "cargo"]
+windows_cmd = ["rustc", "{file}", "-o", "{cache_bin}"]
+windows_run_after_compile = ["{cache_bin}"]
+linux_cmd = ["rustc", "{file}", "-o", "{cache_bin}"]
+linux_run_after_compile = ["{cache_bin}"]
+cargo_project_cmd = ["cargo", "run"]
+windows_install_user = "winget install --id Rustlang.Rustup --scope user"
+linux_install_user = "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y"
+linux_apt_pkg = "build-essential"
+linux_dnf_pkg = "@development-tools"
+linux_pacman_pkg = "base-devel"
+
+[[runners]]
+id = "go"
+name = "Go"
+tier = 1
+extensions = ["go"]
+shebang_tokens = []
+windows_candidates = ["go"]
+linux_candidates = ["go"]
+windows_cmd = ["go", "run", "{file}"]
+linux_cmd = ["go", "run", "{file}"]
+windows_install_user = "winget install --id GoLang.Go --scope user"
+linux_install_user = "mise use -g go@latest"
+linux_apt_pkg = "golang-go"
+linux_dnf_pkg = "golang"
+linux_pacman_pkg = "go"
+
+[[runners]]
+id = "c"
+name = "C"
+tier = 1
+extensions = ["c"]
+shebang_tokens = []
+windows_candidates = ["clang", "gcc", "cl"]
+linux_candidates = ["gcc", "clang"]
+windows_cmd = ["clang", "{file}", "-o", "{cache_bin}"]
+windows_msvc_cmd = ["cl.exe", "/nologo", "/EHsc", "{file}", "/Fe:{cache_bin}"]
+windows_run_after_compile = ["{cache_bin}"]
+linux_cmd = ["gcc", "{file}", "-o", "{cache_bin}"]
+linux_run_after_compile = ["{cache_bin}"]
+windows_install_user = "winget install --id LLVM.LLVM --scope user"
+linux_install_user = "Install system C compiler via your distro package manager"
+linux_apt_pkg = "build-essential"
+linux_dnf_pkg = "gcc"
+linux_pacman_pkg = "base-devel"
+
+[[runners]]
+id = "cpp"
+name = "C++"
+tier = 1
+extensions = ["cpp", "cc", "cxx"]
+shebang_tokens = []
+windows_candidates = ["clang++", "g++", "cl"]
+linux_candidates = ["g++", "clang++"]
+windows_cmd = ["clang++", "-std=c++20", "{file}", "-o", "{cache_bin}"]
+windows_msvc_cmd = ["cl.exe", "/nologo", "/std:c++20", "/EHsc", "{file}", "/Fe:{cache_bin}"]
+windows_run_after_compile = ["{cache_bin}"]
+linux_cmd = ["g++", "-std=c++20", "{file}", "-o", "{cache_bin}"]
+linux_run_after_compile = ["{cache_bin}"]
+windows_install_user = "winget install --id LLVM.LLVM --scope user"
+linux_install_user = "Install system C++ compiler via your distro package manager"
+linux_apt_pkg = "build-essential"
+linux_dnf_pkg = "gcc-c++"
+linux_pacman_pkg = "base-devel"
+
+[[runners]]
+id = "java"
+name = "Java"
+tier = 1
+extensions = ["java"]
+shebang_tokens = []
+windows_candidates = ["javac", "java"]
+linux_candidates = ["javac", "java"]
+windows_cmd = ["javac", "-d", "{cache_dir}", "{file}"]
+windows_run_after_compile = ["java", "-cp", "{cache_dir}", "{stem}"]
+linux_cmd = ["javac", "-d", "{cache_dir}", "{file}"]
+linux_run_after_compile = ["java", "-cp", "{cache_dir}", "{stem}"]
+windows_install_user = "winget install --id EclipseAdoptium.Temurin.21.JDK --scope user"
+linux_install_user = "mise use -g java@temurin-21"
+linux_apt_pkg = "default-jdk"
+linux_dnf_pkg = "java-21-openjdk-devel"
+linux_pacman_pkg = "jdk-openjdk"
+
+[[runners]]
+id = "powershell"
+name = "PowerShell"
+tier = 1
+extensions = ["ps1"]
+shebang_tokens = ["pwsh"]
+windows_candidates = ["pwsh", "powershell"]
+linux_candidates = ["pwsh"]
+windows_cmd = ["pwsh", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{file}"]
+windows_fallback_cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{file}"]
+linux_cmd = ["pwsh", "-NoProfile", "-File", "{file}"]
+windows_install_user = "winget install --id Microsoft.PowerShell --scope user"
+linux_install_user = "mise use -g pwsh@latest"
+linux_apt_pkg = "powershell"
+linux_dnf_pkg = "powershell"
+linux_pacman_pkg = "powershell-bin"
+
+[[runners]]
+id = "batch"
+name = "Windows Batch"
+tier = 1
+extensions = ["bat", "cmd"]
+shebang_tokens = []
+windows_candidates = ["cmd.exe"]
+linux_candidates = []
+windows_cmd = ["cmd.exe", "/C", "{file}"]
+linux_cmd = []
+windows_install_user = "Built into Windows"
+linux_install_user = "Windows-only script (.bat/.cmd); run on Windows host"
+linux_apt_pkg = ""
+linux_dnf_pkg = ""
+linux_pacman_pkg = ""
+
+[[runners]]
+id = "shell"
+name = "Shell Script (Bash/Zsh/Fish)"
+tier = 1
+extensions = ["sh", "bash", "zsh", "fish"]
+shebang_tokens = ["bash", "sh", "zsh", "fish"]
+windows_candidates = ["bash", "wsl"]
+linux_candidates = ["bash", "sh", "zsh", "fish"]
+windows_cmd = ["bash", "{file}"]
+windows_fallback_cmd = ["wsl.exe", "--", "bash", "{file}"]
+linux_cmd = ["bash", "{file}"]
+windows_install_user = "winget install --id Git.Git --scope user"
+linux_install_user = "Built into Linux"
+linux_apt_pkg = "bash"
+linux_dnf_pkg = "bash"
+linux_pacman_pkg = "bash"
+
+# ============================== TIER 2 ==============================
+
+[[runners]]
+id = "ruby"
+name = "Ruby"
+tier = 2
+extensions = ["rb"]
+shebang_tokens = ["ruby"]
+windows_candidates = ["ruby"]
+linux_candidates = ["ruby"]
+windows_cmd = ["ruby", "{file}"]
+linux_cmd = ["ruby", "{file}"]
+windows_install_user = "winget install --id RubyInstallerTeam.Ruby.3.3 --scope user"
+linux_install_user = "mise use -g ruby@3.3"
+linux_apt_pkg = "ruby-full"
+linux_dnf_pkg = "ruby"
+linux_pacman_pkg = "ruby"
+
+[[runners]]
+id = "php"
+name = "PHP"
+tier = 2
+extensions = ["php"]
+shebang_tokens = ["php"]
+windows_candidates = ["php"]
+linux_candidates = ["php"]
+windows_cmd = ["php", "{file}"]
+linux_cmd = ["php", "{file}"]
+windows_install_user = "winget install --id PHP.PHP --scope user"
+linux_install_user = "mise use -g php@8.3"
+linux_apt_pkg = "php-cli"
+linux_dnf_pkg = "php-cli"
+linux_pacman_pkg = "php"
+
+[[runners]]
+id = "csharp"
+name = "C# (.NET)"
+tier = 2
+extensions = ["cs", "csx"]
+shebang_tokens = ["dotnet-script"]
+windows_candidates = ["dotnet-script", "dotnet"]
+linux_candidates = ["dotnet-script", "dotnet"]
+windows_cmd = ["dotnet-script", "{file}"]
+linux_cmd = ["dotnet-script", "{file}"]
+windows_install_user = "winget install --id Microsoft.DotNet.SDK.8 --scope user && dotnet tool install -g dotnet-script"
+linux_install_user = "mise use -g dotnet@8 && dotnet tool install -g dotnet-script"
+linux_apt_pkg = "dotnet-sdk-8.0"
+linux_dnf_pkg = "dotnet-sdk-8.0"
+linux_pacman_pkg = "dotnet-sdk"
+
+[[runners]]
+id = "lua"
+name = "Lua"
+tier = 2
+extensions = ["lua"]
+shebang_tokens = ["lua", "luajit"]
+windows_candidates = ["lua", "luajit"]
+linux_candidates = ["lua", "lua5.4", "luajit"]
+windows_cmd = ["lua", "{file}"]
+linux_cmd = ["lua", "{file}"]
+windows_install_user = "winget install --id DEVCOM.Lua --scope user"
+linux_install_user = "mise use -g lua@5.4"
+linux_apt_pkg = "lua5.4"
+linux_dnf_pkg = "lua"
+linux_pacman_pkg = "lua"
+
+[[runners]]
+id = "perl"
+name = "Perl"
+tier = 2
+extensions = ["pl", "pm"]
+shebang_tokens = ["perl"]
+windows_candidates = ["perl"]
+linux_candidates = ["perl"]
+windows_cmd = ["perl", "{file}"]
+linux_cmd = ["perl", "{file}"]
+windows_install_user = "winget install --id StrawberryPerl.StrawberryPerl --scope user"
+linux_install_user = "Built into most Linux distros"
+linux_apt_pkg = "perl"
+linux_dnf_pkg = "perl"
+linux_pacman_pkg = "perl"
+
+[[runners]]
+id = "zig"
+name = "Zig"
+tier = 2
+extensions = ["zig"]
+shebang_tokens = []
+windows_candidates = ["zig"]
+linux_candidates = ["zig"]
+windows_cmd = ["zig", "run", "{file}"]
+linux_cmd = ["zig", "run", "{file}"]
+windows_install_user = "winget install --id zig.zig --scope user"
+linux_install_user = "mise use -g zig@latest"
+linux_apt_pkg = "zig"
+linux_dnf_pkg = "zig"
+linux_pacman_pkg = "zig"
+
+[[runners]]
+id = "kotlin"
+name = "Kotlin"
+tier = 2
+extensions = ["kt", "kts"]
+shebang_tokens = ["kotlin"]
+windows_candidates = ["kotlinc", "kotlin"]
+linux_candidates = ["kotlinc", "kotlin"]
+windows_cmd = ["kotlinc", "{file}", "-include-runtime", "-d", "{cache_dir}/{stem}.jar"]
+windows_run_after_compile = ["java", "-jar", "{cache_dir}/{stem}.jar"]
+linux_cmd = ["kotlinc", "{file}", "-include-runtime", "-d", "{cache_dir}/{stem}.jar"]
+linux_run_after_compile = ["java", "-jar", "{cache_dir}/{stem}.jar"]
+windows_install_user = "winget install --id JetBrains.Kotlin.Compiler --scope user"
+linux_install_user = "mise use -g kotlin@latest"
+linux_apt_pkg = "kotlin"
+linux_dnf_pkg = "kotlin"
+linux_pacman_pkg = "kotlin"
+
+# ============================== TIER 3 ==============================
+
+[[runners]]
+id = "dart"
+name = "Dart"
+tier = 3
+extensions = ["dart"]
+shebang_tokens = ["dart"]
+windows_candidates = ["dart"]
+linux_candidates = ["dart"]
+windows_cmd = ["dart", "run", "{file}"]
+linux_cmd = ["dart", "run", "{file}"]
+windows_install_user = "winget install --id Google.DartSDK --scope user"
+linux_install_user = "mise use -g dart@latest"
+linux_apt_pkg = "dart"
+linux_dnf_pkg = "dart"
+linux_pacman_pkg = "dart"
+
+[[runners]]
+id = "elixir"
+name = "Elixir"
+tier = 3
+extensions = ["exs", "ex"]
+shebang_tokens = ["elixir"]
+windows_candidates = ["elixir"]
+linux_candidates = ["elixir"]
+windows_cmd = ["elixir", "{file}"]
+linux_cmd = ["elixir", "{file}"]
+windows_install_user = "winget install --id ElixirLang.Elixir --scope user"
+linux_install_user = "mise use -g elixir@latest"
+linux_apt_pkg = "elixir"
+linux_dnf_pkg = "elixir"
+linux_pacman_pkg = "elixir"
+
+[[runners]]
+id = "r"
+name = "R"
+tier = 3
+extensions = ["r", "R"]
+shebang_tokens = ["Rscript"]
+windows_candidates = ["Rscript"]
+linux_candidates = ["Rscript"]
+windows_cmd = ["Rscript", "{file}"]
+linux_cmd = ["Rscript", "{file}"]
+windows_install_user = "winget install --id RProject.R --scope user"
+linux_install_user = "mise use -g r@latest"
+linux_apt_pkg = "r-base-core"
+linux_dnf_pkg = "R-core"
+linux_pacman_pkg = "r"
+
+[[runners]]
+id = "sql"
+name = "SQL (SQLite3)"
+tier = 3
+extensions = ["sql"]
+shebang_tokens = []
+windows_candidates = ["sqlite3"]
+linux_candidates = ["sqlite3"]
+windows_cmd = ["sqlite3", ":memory:", ".read {file}"]
+linux_cmd = ["sqlite3", ":memory:", ".read {file}"]
+windows_install_user = "winget install --id SQLite.SQLite --scope user"
+linux_install_user = "mise use -g sqlite@latest"
+linux_apt_pkg = "sqlite3"
+linux_dnf_pkg = "sqlite"
+linux_pacman_pkg = "sqlite"
+
+[[runners]]
+id = "haskell"
+name = "Haskell"
+tier = 3
+extensions = ["hs"]
+shebang_tokens = ["runghc", "runhaskell"]
+windows_candidates = ["runghc", "ghc"]
+linux_candidates = ["runghc", "ghc"]
+windows_cmd = ["runghc", "{file}"]
+linux_cmd = ["runghc", "{file}"]
+windows_install_user = "winget install --id Haskell.GHCup --scope user"
+linux_install_user = "curl --proto '=https' --tlsv1.2 -sSf https://get-ghcup.haskell.org | sh"
+linux_apt_pkg = "ghc"
+linux_dnf_pkg = "ghc"
+linux_pacman_pkg = "ghc"

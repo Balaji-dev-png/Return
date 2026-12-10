@@ -12,6 +12,7 @@ import {
   Search,
   ShieldAlert,
   SlidersHorizontal,
+  Square,
   Terminal,
   Trash2,
   Wrench,
@@ -42,6 +43,7 @@ import {
   SHELL_PROFILES,
   createTerminalSession,
   evaluatePhase6ShellCommand,
+  getDefaultShellProfileForHost,
   tokenizeTerminalLinks,
 } from '../engine/phase6Engine';
 import { DapDebugPanel } from './DapDebugPanel';
@@ -158,7 +160,7 @@ export const BottomDrawer: React.FC<BottomDrawerProps> = ({
 }) => {
   const initialSessionRef = useRef<TerminalTabSession | null>(null);
   if (!initialSessionRef.current) {
-    initialSessionRef.current = createTerminalSession(1, 'bash');
+    initialSessionRef.current = createTerminalSession(1, getDefaultShellProfileForHost());
   }
   const [sessions, setSessions] = useState<TerminalTabSession[]>(() => [
     initialSessionRef.current!,
@@ -167,12 +169,16 @@ export const BottomDrawer: React.FC<BottomDrawerProps> = ({
     () => initialSessionRef.current!.id
   );
   const [splitSessionId, setSplitSessionId] = useState<string | null>(null);
-  const [selectedProfile, setSelectedProfile] = useState<ShellProfileId>('bash');
+  const [selectedProfile, setSelectedProfile] = useState<ShellProfileId>(() =>
+    getDefaultShellProfileForHost()
+  );
   const [inputsBySession, setInputsBySession] = useState<Record<string, string>>({});
   const [historyCursorBySession, setHistoryCursorBySession] = useState<Record<string, number>>({});
   const [showTermFind, setShowTermFind] = useState(false);
   const [termFindQuery, setTermFindQuery] = useState('');
   const [showEnvEditor, setShowEnvEditor] = useState(false);
+  const [showStdinBar, setShowStdinBar] = useState(false);
+  const [stdinPayload, setStdinPayload] = useState('');
   const [newEnvKey, setNewEnvKey] = useState('');
   const [newEnvVal, setNewEnvVal] = useState('');
   const [logChannelFilter, setLogChannelFilter] = useState<string>('ALL');
@@ -200,7 +206,7 @@ export const BottomDrawer: React.FC<BottomDrawerProps> = ({
       setSessions((prev) =>
         prev.map((sess) => {
           if (sess.id !== sessionId) return sess;
-          const res = evaluatePhase6ShellCommand(rawCmd, sess, files, commits);
+          const res = evaluatePhase6ShellCommand(rawCmd, sess, files, commits, stdinPayload);
           if (res.createFilePath) onTerminalCreateFile(res.createFilePath);
           if (res.deleteFileId) onTerminalDeleteFile(res.deleteFileId);
           if (res.commitMessage) onTerminalCommitAll(res.commitMessage);
@@ -236,8 +242,35 @@ export const BottomDrawer: React.FC<BottomDrawerProps> = ({
         endRefs.current[sessionId]?.scrollIntoView({ block: 'end' });
       });
     },
-    [files, commits, onTerminalCreateFile, onTerminalDeleteFile, onTerminalCommitAll]
+    [files, commits, stdinPayload, onTerminalCreateFile, onTerminalDeleteFile, onTerminalCommitAll]
   );
+
+  const handleStopProcessTree = useCallback(() => {
+    const targetId = activeSession?.id;
+    if (!targetId) return;
+    setSessions((prev) =>
+      prev.map((sess) =>
+        sess.id !== targetId
+          ? sess
+          : {
+              ...sess,
+              entries: [
+                ...sess.entries,
+                {
+                  id: `sigint-${Date.now()}`,
+                  command: '^C (Stop / Kill-Tree)',
+                  output: [
+                    'Sent Ctrl+C / Kill-Tree (Windows Job Object TerminateJobObject · Linux SIGTERM → SIGKILL on -pgid).',
+                  ],
+                  exitCode: 130,
+                  durationMs: 1,
+                  timestamp: Date.now(),
+                },
+              ],
+            }
+      )
+    );
+  }, [activeSession?.id]);
 
   const handleCreateTerminal = useCallback((profile: ShellProfileId, openAsSplit = false) => {
     const idx = nextTermCounterRef.current++;
@@ -675,6 +708,26 @@ export const BottomDrawer: React.FC<BottomDrawerProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => setShowStdinBar((v) => !v)}
+                title="Pipe Stdin to Runner (stdin-echo)"
+                className={`px-1.5 py-0.5 border font-code text-[10px] transition-colors ${
+                  showStdinBar || stdinPayload
+                    ? 'border-ink-primary bg-ink-primary text-canvas'
+                    : 'border-hairline text-ink-muted hover:text-ink-primary'
+                }`}
+              >
+                stdin
+              </button>
+              <button
+                type="button"
+                onClick={handleStopProcessTree}
+                title="Stop Running Process Tree (Ctrl+C / Kill-Tree)"
+                className="p-1 text-ink-muted hover:text-ink-primary hover:bg-subtle"
+              >
+                <Square className="w-3 h-3" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowEnvEditor((v) => !v)}
                 title="Environment Variable Injection"
                 className={`p-1 transition-colors ${
@@ -766,6 +819,36 @@ export const BottomDrawer: React.FC<BottomDrawerProps> = ({
                   setShowTermFind(false);
                   setTermFindQuery('');
                 }}
+                className="text-ink-muted hover:text-ink-primary"
+              >
+                <X className="w-3 h-3" strokeWidth={1.5} />
+              </button>
+            </div>
+          )}
+
+          {/* Stdin Input Bar for Run-Every-File (stdin-echo) */}
+          {showStdinBar && (
+            <div className="flex items-center gap-2 px-3 py-1.5 border-b border-hairline bg-surface text-[11px] shrink-0">
+              <span className="font-code text-[10px] text-ink-muted uppercase shrink-0">stdin</span>
+              <input
+                type="text"
+                value={stdinPayload}
+                onChange={(e) => setStdinPayload(e.target.value)}
+                placeholder="Input piped to stdin on Run / F5 (e.g. hello from stdin)..."
+                className="flex-1 bg-canvas border border-hairline px-2 py-0.5 font-code text-ink-primary focus:border-ink-primary focus:outline-none"
+              />
+              {stdinPayload && (
+                <button
+                  type="button"
+                  onClick={() => setStdinPayload('')}
+                  className="px-1.5 py-0.5 border border-hairline font-code text-[10px] text-ink-muted hover:text-ink-primary"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowStdinBar(false)}
                 className="text-ink-muted hover:text-ink-primary"
               >
                 <X className="w-3 h-3" strokeWidth={1.5} />

@@ -149,6 +149,8 @@ export interface EditorSettings {
   audioCues?: boolean;
   autoUpdateOptIn?: boolean;
   crashReportingOptIn?: boolean;
+  defaultEolPolicy?: 'auto' | 'CRLF' | 'LF';
+  sandboxMode?: 'standard' | 'linux-bwrap' | 'windows-restricted';
   telemetry: false;
   keybindings: Record<string, string>;
 }
@@ -340,7 +342,15 @@ export interface ReplacePreviewItem {
   replacedLine: string;
 }
 
-export type ShellProfileId = 'bash' | 'zsh' | 'fish' | 'powershell' | 'cmd';
+export type ShellProfileId =
+  | 'pwsh'
+  | 'powershell'
+  | 'cmd'
+  | 'git-bash'
+  | 'wsl'
+  | 'bash'
+  | 'zsh'
+  | 'fish';
 
 export interface TerminalCommandEntry {
   id: string;
@@ -418,11 +428,29 @@ export interface OpenVsxListing {
 export interface KeybindingEntry {
   id: string;
   key: string;
-  mac?: string;
   command: string;
   label: string;
   when: string;
   source: 'default' | 'user' | 'vim' | 'emacs' | 'sublime' | 'extension';
+}
+
+export interface LinuxDeConflictItem {
+  ruleId: string;
+  key: string;
+  command: string;
+  desktopEnvironment: string;
+  reason: string;
+  suggestedRebind: string;
+}
+
+export interface ClientPlatformPathInfo {
+  normalized: string;
+  isUnc: boolean;
+  hasDriveLetter: boolean;
+  needsWindowsLongPathPrefix: boolean;
+  windowsReservedName: string | null;
+  caseSensitiveFs: boolean;
+  warnings: string[];
 }
 
 export interface ScopedSettingsStore {

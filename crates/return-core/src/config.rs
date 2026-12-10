@@ -1,4 +1,5 @@
 use crate::error::{CoreError, CoreResult};
+use crate::platform::DefaultEolPolicy;
 use ec4rs::property::{IndentSize, IndentStyle, TrimTrailingWs};
 use jsonc_parser::ParseOptions;
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,7 @@ pub struct EditorSettings {
     pub auto_indent: bool,
     pub auto_save_ms: u64,
     pub format_on_save: bool,
+    pub default_eol: DefaultEolPolicy,
     pub locale: String,
     /// Strictly false — return collects zero telemetry and stores all data locally.
     pub telemetry: bool,
@@ -64,6 +66,7 @@ impl Default for EditorSettings {
             auto_indent: true,
             auto_save_ms: 1500,
             format_on_save: false,
+            default_eol: DefaultEolPolicy::Auto,
             locale: "en".to_string(),
             telemetry: false,
             keybindings,

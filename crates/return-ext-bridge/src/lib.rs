@@ -38,7 +38,7 @@ impl Default for NodeBridgeConfig {
     fn default() -> Self {
         Self {
             enabled: false,
-            node_binary: PathBuf::from("node"),
+            node_binary: PathBuf::from(if cfg!(windows) { "node.exe" } else { "node" }),
             host_script: PathBuf::from("ext-host/bootstrap.mjs"),
             workspace_trusted: false,
             max_memory_mb: 512,

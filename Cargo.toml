@@ -11,6 +11,7 @@ members = [
     "crates/return-dap",
     "crates/return-tasks",
     "crates/return-remote",
+    "crates/return-runner",
     "crates/return-ui",
     "crates/return-cli",
 ]
@@ -36,7 +37,10 @@ grep-searcher = "0.1"
 nucleo-matcher = "0.3"
 ec4rs = "1.1"
 jsonc-parser = { version = "0.26", features = ["serde"] }
+camino = { version = "1.1", features = ["serde1"] }
+dirs = "5.0"
 directories = "5.0"
+keyring = "3.6"
 notify = "7.0"
 sha2 = "0.10"
 hex = "0.4"
@@ -47,6 +51,14 @@ chrono = { version = "0.4", features = ["serde"] }
 tokio = { version = "1.42", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+toml = "0.8"
+libc = "0.2"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
 thiserror = "2.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -82,6 +94,12 @@ return-core = { path = "crates/return-core" }
 return-syntax = { path = "crates/return-syntax" }
 return-lsp = { path = "crates/return-lsp" }
 return-plugins = { path = "crates/return-plugins" }
+return-remote = { path = "crates/return-remote" }
+return-terminal = { path = "crates/return-terminal" }
+return-runner = { path = "crates/return-runner" }
+return-git = { path = "crates/return-git" }
+return-dap = { path = "crates/return-dap" }
+return-ext-bridge = { path = "crates/return-ext-bridge" }
 
 [profile.release]
 opt-level = 3

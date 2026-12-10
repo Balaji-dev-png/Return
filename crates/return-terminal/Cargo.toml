@@ -6,6 +6,7 @@ license.workspace = true
 description = "Integrated real PTY terminal host (portable-pty), shell profiles, command decorations, link detection, and env injection for return."
 
 [dependencies]
+return-core.workspace = true
 portable-pty.workspace = true
 serde.workspace = true
 thiserror.workspace = true

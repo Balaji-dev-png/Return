@@ -47,6 +47,9 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   keymapMode: 'standard',
   showGitBlame: false,
   locale: 'en',
+  audioCues: false,
+  autoUpdateOptIn: false,
+  crashReportingOptIn: false,
   telemetry: false,
   keybindings: {
     commandPalette: 'Ctrl+Shift+P',

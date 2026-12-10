@@ -1,0 +1,238 @@
+{
+  "languages": [
+    {
+      "id": "python",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/python/hello.py",
+      "stdin_path": "fixtures/tier1/python/stdin_echo.py",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "javascript",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/javascript/hello.js",
+      "stdin_path": "fixtures/tier1/javascript/stdin_echo.js",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "typescript",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/typescript/hello.ts",
+      "stdin_path": "fixtures/tier1/typescript/stdin_echo.ts",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "rust",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/rust/hello.rs",
+      "stdin_path": "fixtures/tier1/rust/stdin_echo.rs",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "go",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/go/hello.go",
+      "stdin_path": "fixtures/tier1/go/stdin_echo.go",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "c",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/c/hello.c",
+      "stdin_path": "fixtures/tier1/c/stdin_echo.c",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "cpp",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/cpp/hello.cpp",
+      "stdin_path": "fixtures/tier1/cpp/stdin_echo.cpp",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "java",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/java/Hello.java",
+      "stdin_path": "fixtures/tier1/java/StdinEcho.java",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "powershell",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/powershell/hello.ps1",
+      "stdin_path": "fixtures/tier1/powershell/stdin_echo.ps1",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "batch",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/batch/hello.bat",
+      "stdin_path": "fixtures/tier1/batch/stdin_echo.bat",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "shell",
+      "tier": 1,
+      "hello_path": "fixtures/tier1/shell/hello.sh",
+      "stdin_path": "fixtures/tier1/shell/stdin_echo.sh",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "ruby",
+      "tier": 2,
+      "hello_path": "fixtures/tier2/ruby/hello.rb",
+      "stdin_path": "fixtures/tier2/ruby/stdin_echo.rb",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "php",
+      "tier": 2,
+      "hello_path": "fixtures/tier2/php/hello.php",
+      "stdin_path": "fixtures/tier2/php/stdin_echo.php",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "csharp",
+      "tier": 2,
+      "hello_path": "fixtures/tier2/csharp/hello.csx",
+      "stdin_path": "fixtures/tier2/csharp/stdin_echo.csx",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "lua",
+      "tier": 2,
+      "hello_path": "fixtures/tier2/lua/hello.lua",
+      "stdin_path": "fixtures/tier2/lua/stdin_echo.lua",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "perl",
+      "tier": 2,
+      "hello_path": "fixtures/tier2/perl/hello.pl",
+      "stdin_path": "fixtures/tier2/perl/stdin_echo.pl",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "zig",
+      "tier": 2,
+      "hello_path": "fixtures/tier2/zig/hello.zig",
+      "stdin_path": "fixtures/tier2/zig/stdin_echo.zig",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "kotlin",
+      "tier": 2,
+      "hello_path": "fixtures/tier2/kotlin/hello.kt",
+      "stdin_path": "fixtures/tier2/kotlin/stdin_echo.kt",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "dart",
+      "tier": 3,
+      "hello_path": "fixtures/tier3/dart/hello.dart",
+      "stdin_path": "fixtures/tier3/dart/stdin_echo.dart",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "elixir",
+      "tier": 3,
+      "hello_path": "fixtures/tier3/elixir/hello.exs",
+      "stdin_path": "fixtures/tier3/elixir/stdin_echo.exs",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "r",
+      "tier": 3,
+      "hello_path": "fixtures/tier3/r/hello.r",
+      "stdin_path": "fixtures/tier3/r/stdin_echo.r",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "sql",
+      "tier": 3,
+      "hello_path": "fixtures/tier3/sql/hello.sql",
+      "stdin_path": "fixtures/tier3/sql/stdin_echo.sql",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    },
+    {
+      "id": "haskell",
+      "tier": 3,
+      "hello_path": "fixtures/tier3/haskell/hello.hs",
+      "stdin_path": "fixtures/tier3/haskell/stdin_echo.hs",
+      "expected_hello": "Hello from return",
+      "stdin_payload": "return-stdin-ok\n",
+      "expected_stdin_stdout": "ECHO:return-stdin-ok"
+    }
+  ],
+  "edge_cases": [
+    {
+      "name": "spaces-in-path",
+      "path": "fixtures/edge-cases/space folder/hello world.py",
+      "expected": "Hello from space path"
+    },
+    {
+      "name": "unicode-filename",
+      "path": "fixtures/edge-cases/unicode/ユニコード_café.py",
+      "expected": "Hello from unicode path"
+    },
+    {
+      "name": "crlf-line-endings",
+      "path": "fixtures/edge-cases/eol/crlf_sample.py",
+      "expected": "CRLF_OK"
+    },
+    {
+      "name": "lf-line-endings",
+      "path": "fixtures/edge-cases/eol/lf_sample.py",
+      "expected": "LF_OK"
+    },
+    {
+      "name": "utf8-bom",
+      "path": "fixtures/edge-cases/eol/utf8_bom.py",
+      "expected": "BOM_OK"
+    }
+  ]
+}

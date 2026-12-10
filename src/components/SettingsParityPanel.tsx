@@ -28,6 +28,8 @@ import {
   FILE_ICON_THEMES,
   PRODUCT_ICON_THEMES,
   decryptLocalSyncBundle,
+  detectHostDesktopOs,
+  detectLinuxDeConflicts,
   encryptLocalSyncBundle,
   evaluateWhenClause,
   formatShortcutForOs,
@@ -37,6 +39,7 @@ import {
   loadUserKeybindings,
   persistScopedSettings,
   persistUserKeybindings,
+  resolveDefaultEolForOs,
 } from '../engine/phase8Engine';
 
 interface SettingsParityPanelProps {
@@ -138,7 +141,9 @@ export const SettingsParityPanel: React.FC<SettingsParityPanelProps> = ({
 
   const mergedKeybindings = useMemo(() => {
     const defaults = getDefaultKeybindings(settings.keymapMode);
-    const all = [...userKeybindings, ...defaults];
+    const overriddenCommands = new Set(userKeybindings.map((u) => u.command));
+    const filteredDefaults = defaults.filter((d) => !overriddenCommands.has(d.command));
+    const all = [...userKeybindings, ...filteredDefaults];
     const q = kbQuery.trim().toLowerCase();
     if (!q) return all;
     return all.filter(
@@ -149,6 +154,35 @@ export const SettingsParityPanel: React.FC<SettingsParityPanelProps> = ({
         k.when.toLowerCase().includes(q)
     );
   }, [settings.keymapMode, userKeybindings, kbQuery]);
+
+  const linuxDeConflicts = useMemo(
+    () => detectLinuxDeConflicts(mergedKeybindings),
+    [mergedKeybindings]
+  );
+
+  const handleRebindLinuxConflict = (
+    conflict: ReturnType<typeof detectLinuxDeConflicts>[number]
+  ) => {
+    const existing = mergedKeybindings.find((k) => k.id === conflict.ruleId);
+    const entry: KeybindingEntry = {
+      id: `user-rebind-${conflict.command}-${Date.now()}`,
+      key: conflict.suggestedRebind,
+      command: conflict.command,
+      label: existing?.label ?? conflict.command,
+      when: existing?.when ?? '',
+      source: 'user',
+    };
+    const next = [
+      entry,
+      ...userKeybindings.filter((u) => u.command !== conflict.command),
+    ];
+    setUserKeybindings(next);
+    persistUserKeybindings(next);
+    setKbJsonDraft(JSON.stringify(next, null, 2));
+    onNotify(
+      `Rebound ${conflict.command}: ${conflict.key} → ${conflict.suggestedRebind} (Linux DE safe)`
+    );
+  };
 
   const updateScopedValue = (vsCodeId: string, value: unknown) => {
     const next: ScopedSettingsStore = {
@@ -614,6 +648,64 @@ export const SettingsParityPanel: React.FC<SettingsParityPanelProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {/* OS Default EOL Policy (Windows CRLF / Linux LF) */}
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-ink-secondary">files.eol (Default)</span>
+                    <div className="font-code text-[9px] text-ink-muted">
+                      Active: {resolveDefaultEolForOs(settings.defaultEolPolicy)} ({detectHostDesktopOs()})
+                    </div>
+                  </div>
+                  <div className="flex border border-hairline">
+                    {(['auto', 'CRLF', 'LF'] as const).map((eolMode) => (
+                      <button
+                        key={eolMode}
+                        type="button"
+                        onClick={() => {
+                          onPatchSettings({ defaultEolPolicy: eolMode });
+                          onNotify(`Default EOL policy set to ${eolMode}`);
+                        }}
+                        className={`px-2 py-0.5 text-[10px] font-code ${
+                          (settings.defaultEolPolicy ?? 'auto') === eolMode
+                            ? 'bg-ink-primary text-canvas font-medium'
+                            : 'text-ink-secondary hover:text-ink-primary'
+                        }`}
+                      >
+                        {eolMode === 'auto' ? 'Auto' : eolMode}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Windows & Linux Platform Storage / Watcher Diagnostics */}
+              <div className="border border-hairline bg-canvas p-2.5 space-y-1.5 text-[10px]">
+                <div className="flex items-center justify-between text-ink-primary font-medium text-[10.5px]">
+                  <span>Windows &amp; Linux Platform Storage &amp; Watcher</span>
+                  <span className="font-code text-[9px] text-ink-muted uppercase">x64</span>
+                </div>
+                <div className="font-code text-[9.5px] text-ink-secondary space-y-0.5">
+                  <div>Win: %APPDATA%\return · \\?\ long paths · ReadDirectoryChangesW</div>
+                  <div>Linux: $XDG_CONFIG_HOME/return · Wayland/X11 · inotify</div>
+                </div>
+                <div className="pt-1 border-t border-hairline flex items-center justify-between gap-2">
+                  <span className="text-ink-muted text-[9.5px]">
+                    Linux inotify watch limit fix (524288 watches):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cmd =
+                        'echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf && sudo sysctl -p';
+                      void navigator.clipboard?.writeText(cmd);
+                      onNotify('Copied Linux inotify sysctl remediation command to clipboard');
+                    }}
+                    className="px-1.5 py-0.5 border border-hairline text-[9.5px] font-code text-ink-primary hover:bg-subtle shrink-0"
+                  >
+                    Copy sysctl fix
+                  </button>
+                </div>
               </div>
 
               {/* VS Code Boolean Settings Grid */}
@@ -801,6 +893,43 @@ export const SettingsParityPanel: React.FC<SettingsParityPanelProps> = ({
                 </div>
               </form>
 
+              {/* Linux Desktop Environment Conflict Detector */}
+              {linuxDeConflicts.length > 0 && (
+                <div className="p-3 bg-canvas space-y-2 text-[10.5px]">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-ink-primary font-medium">
+                      <AlertCircle className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      Linux DE Shortcut Conflicts ({linuxDeConflicts.length})
+                    </span>
+                    <span className="font-code text-[9px] text-ink-muted">GNOME / KDE / XFCE / IBus</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {linuxDeConflicts.map((c) => (
+                      <div
+                        key={`${c.ruleId}-${c.key}`}
+                        className="border border-hairline p-2 space-y-1 bg-surface/50"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-code text-[10px] text-ink-primary">
+                            {c.key} · {c.command}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRebindLinuxConflict(c)}
+                            className="px-1.5 py-0.5 border border-ink-primary text-[9.5px] font-code text-ink-primary hover:bg-ink-primary hover:text-canvas shrink-0"
+                          >
+                            Rebind → {c.suggestedRebind}
+                          </button>
+                        </div>
+                        <div className="text-[9.5px] text-ink-muted">
+                          {c.desktopEnvironment}: {c.reason}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Keybindings List */}
               {mergedKeybindings.map((kb) => {
                 const whenActive = evaluateWhenClause(kb.when, whenEvalContext);
@@ -810,7 +939,7 @@ export const SettingsParityPanel: React.FC<SettingsParityPanelProps> = ({
                       <span className="text-ink-primary font-medium truncate">{kb.label}</span>
                       <div className="flex items-center gap-1 shrink-0">
                         <span className="font-code text-[10px] px-1.5 py-0.5 border border-hairline-strong bg-canvas text-ink-primary">
-                          {formatShortcutForOs(kb.key, kb.mac)}
+                          {formatShortcutForOs(kb.key)}
                         </span>
                         {kb.source === 'user' && (
                           <button

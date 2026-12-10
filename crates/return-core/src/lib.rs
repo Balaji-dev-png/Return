@@ -10,8 +10,10 @@ pub mod selection;
 pub mod settings_sync;
 pub mod phase5_editor;
 pub mod phase6_search;
+pub mod platform;
 pub mod storage;
 pub mod undo;
+pub mod watcher;
 pub mod workbench;
 
 pub use buffer::{
@@ -21,9 +23,15 @@ pub use buffer::{
 pub use config::{parse_settings_jsonc, resolve_editorconfig, EditorSettings, ThemeMode};
 pub use error::{CoreError, CoreResult};
 pub use keybindings::{
-    evaluate_when_clause, format_chord_for_os, preset_keybindings, KeybindingRule, KeymapPreset,
-    WhenContext,
+    detect_linux_de_conflicts, evaluate_when_clause, normalize_ctrl_chord, preset_keybindings,
+    KeybindingRule, KeymapPreset, LinuxDeConflict, WhenContext,
 };
+pub use platform::{
+    atomic_write_with_lock_retry, ensure_windows_long_path, find_windows_reserved_name,
+    inspect_platform_path, probe_os_keyring_status, resolve_symlink_safely, DefaultEolPolicy,
+    KeyringBackendStatus, PlatformDirs, PlatformPathInfo, TargetOs,
+};
+pub use watcher::{classify_watcher_error, linux_inotify_help, WatcherDiagnostic, WorkspaceWatcher};
 pub use settings_sync::{
     decrypt_sync_archive, encrypt_sync_archive, merge_scoped_settings, EncryptedSyncArchive,
     LocalSyncPayload, SettingsScope,

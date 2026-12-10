@@ -12,15 +12,15 @@ interface AccessibleHelpModalProps {
 }
 
 const KEYBOARD_LANDMARKS = [
-  { chord: 'Ctrl/Cmd + Shift + P', action: 'Open Command Palette (Full keyboard command access)' },
-  { chord: 'Ctrl/Cmd + P', action: 'Quick Open files, :line, @symbol, #workspace-symbol' },
+  { chord: 'Ctrl + Shift + P', action: 'Open Command Palette (Full keyboard command access)' },
+  { chord: 'Ctrl + P', action: 'Quick Open files, :line, @symbol, #workspace-symbol' },
   { chord: 'Alt + F1', action: 'Open Accessible Help & Screen Reader Guide' },
-  { chord: 'Ctrl/Cmd + B / Ctrl/Cmd + Alt + B', action: 'Toggle Primary Sidebar / Secondary Sidebar' },
-  { chord: 'Ctrl/Cmd + `', action: 'Focus Integrated Terminal / Bottom Panel' },
-  { chord: 'Ctrl/Cmd + K Z', action: 'Toggle Zen Mode (Press Esc Esc to exit)' },
+  { chord: 'Ctrl + B / Ctrl + Alt + B', action: 'Toggle Primary Sidebar / Secondary Sidebar' },
+  { chord: 'Ctrl + `', action: 'Focus Integrated Terminal / Bottom Panel' },
+  { chord: 'Ctrl + K Z', action: 'Toggle Zen Mode (Press Esc Esc to exit)' },
   { chord: 'F8 / Shift + F8', action: 'Jump to Next / Previous Diagnostic with Audio Cue' },
-  { chord: 'F5 / F10 / F11', action: 'Start Debug (DAP) / Step Over / Step Into' },
-  { chord: 'Ctrl/Cmd + Shift + B', action: 'Run Default Build Task (tasks.json)' },
+  { chord: 'F5 / F10 / F11', action: 'Run Active File / Start Debug (DAP) / Step Over / Step Into' },
+  { chord: 'Ctrl + Shift + B', action: 'Run Default Build Task (tasks.json)' },
 ];
 
 export const AccessibleHelpModal: React.FC<AccessibleHelpModalProps> = ({
@@ -51,7 +51,7 @@ export const AccessibleHelpModal: React.FC<AccessibleHelpModalProps> = ({
             <div>
               <h2 className="text-sm font-semibold tracking-tight">Accessible Help (Alt+F1)</h2>
               <p className="text-[11px] text-neutral-500">
-                AccessKit native tree + ARIA live landmarks + Monochrome High Contrast + Web Audio Cues
+                AccessKit (Windows UIA / Linux AT-SPI) + ARIA live landmarks + Monochrome High Contrast + Web Audio Cues
               </p>
             </div>
           </div>

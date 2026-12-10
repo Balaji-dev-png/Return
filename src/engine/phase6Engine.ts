@@ -13,6 +13,8 @@ import type {
 } from '../types/editor';
 import { matchGlobPattern, replaceInContent } from './bufferOps';
 import { evaluateLocalShellCommand } from './phase3Engine';
+import { detectHostDesktopOs } from './phase8Engine';
+import { runCodeFileLocally } from './codeRunner';
 
 const GIT_REPO_STATE_KEY = 'return.local.git.repo.v6';
 
@@ -456,26 +458,33 @@ export function mergeFileContents(
 }
 
 /**
- * Phase 6 Terminal helpers: Shell profiles, clickable file:line link segmentation,
- * environment variable interpolation, and shell integration command evaluation.
+ * Phase 2 / 6 Terminal helpers: All 8 Windows/Linux shell profiles (PowerShell 7 default on Win,
+ * bash default on Linux), clickable POSIX/Python/MSVC file:line links, and shell evaluation.
  */
 export const SHELL_PROFILES: Array<{ id: ShellProfileId; label: string; prompt: string }> = [
+  { id: 'pwsh', label: 'PowerShell 7 (pwsh)', prompt: 'PS>' },
+  { id: 'powershell', label: 'Windows PowerShell', prompt: 'PS>' },
+  { id: 'cmd', label: 'cmd.exe', prompt: '>' },
+  { id: 'git-bash', label: 'Git Bash', prompt: '$' },
+  { id: 'wsl', label: 'WSL (Linux PTY)', prompt: 'wsl$' },
   { id: 'bash', label: 'bash', prompt: '$' },
   { id: 'zsh', label: 'zsh', prompt: '%' },
   { id: 'fish', label: 'fish', prompt: '❯' },
-  { id: 'powershell', label: 'PowerShell', prompt: 'PS>' },
-  { id: 'cmd', label: 'cmd', prompt: '>' },
 ];
+
+export function getDefaultShellProfileForHost(): ShellProfileId {
+  return detectHostDesktopOs() === 'windows' ? 'pwsh' : 'bash';
+}
 
 export function createTerminalSession(
   index: number,
-  profile: ShellProfileId = 'bash'
+  profile: ShellProfileId = getDefaultShellProfileForHost()
 ): TerminalTabSession {
   return {
     id: `term-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     title: `${profile} #${index}`,
     profile,
-    cwd: '~/return-workspace',
+    cwd: detectHostDesktopOs() === 'windows' ? 'C:\\workspace\\return' : '~/return-workspace',
     envVars: {
       RETURN_EDITOR: '1',
       RUST_BACKTRACE: '1',
@@ -486,9 +495,9 @@ export function createTerminalSession(
         id: `welcome-${Date.now()}`,
         command: `init --profile ${profile}`,
         output: [
-          `return integrated terminal [${profile}] — 100% local (desktop uses portable-pty)`,
+          `return integrated terminal [${profile}] — Windows ConPTY (1903+) / Linux openpty`,
           'Commands: help, ls, cat <file>, grep <pat>, env, export K=V, git status, cargo test, clear.',
-          'Tip: Click any path:line link in output (e.g. src/main.rs:1) to jump straight into the editor.',
+          'Tip: Press F5 or click ▶ Run on any Tier 1 file; click path:line or MSVC path(line): links to jump.',
         ],
         exitCode: 0,
         durationMs: 2,
@@ -507,7 +516,9 @@ export interface TerminalLinkSegment {
 }
 
 export function tokenizeTerminalLinks(line: string): TerminalLinkSegment[] {
-  const re = /([A-Za-z0-9_./-]+\.[A-Za-z0-9]+):(\d+)(?::(\d+))?/g;
+  // Matches POSIX/Rust/TS/GCC `path:line[:col]`, MSVC `path(line[,col]):`, and Python `File "path", line N`
+  const re =
+    /File\s+"([^"]+)",\s+line\s+(\d+)|([A-Za-z0-9_./\\-]+\.[A-Za-z0-9]+)\((\d+)(?:,(\d+))?\)\s*:|([A-Za-z0-9_./\\-]+\.[A-Za-z0-9]+):(\d+)(?::(\d+))?/g;
   const out: TerminalLinkSegment[] = [];
   let lastIdx = 0;
   let m: RegExpExecArray | null;
@@ -515,12 +526,28 @@ export function tokenizeTerminalLinks(line: string): TerminalLinkSegment[] {
     if (m.index > lastIdx) {
       out.push({ text: line.slice(lastIdx, m.index) });
     }
-    out.push({
-      text: m[0],
-      filePath: m[1],
-      line: Math.max(0, Number(m[2]) - 1),
-      col: m[3] ? Math.max(0, Number(m[3]) - 1) : 0,
-    });
+    if (m[1] && m[2]) {
+      out.push({
+        text: m[0],
+        filePath: m[1],
+        line: Math.max(0, Number(m[2]) - 1),
+        col: 0,
+      });
+    } else if (m[3] && m[4]) {
+      out.push({
+        text: m[0],
+        filePath: m[3],
+        line: Math.max(0, Number(m[4]) - 1),
+        col: m[5] ? Math.max(0, Number(m[5]) - 1) : 0,
+      });
+    } else if (m[6] && m[7]) {
+      out.push({
+        text: m[0],
+        filePath: m[6],
+        line: Math.max(0, Number(m[7]) - 1),
+        col: m[8] ? Math.max(0, Number(m[8]) - 1) : 0,
+      });
+    }
     lastIdx = m.index + m[0].length;
   }
   if (lastIdx < line.length) {
@@ -533,7 +560,8 @@ export function evaluatePhase6ShellCommand(
   rawCmd: string,
   session: TerminalTabSession,
   files: WorkspaceFile[],
-  commits: LocalGitCommit[]
+  commits: LocalGitCommit[],
+  stdinText = ''
 ): {
   output: string[];
   exitCode: number;
@@ -577,7 +605,26 @@ export function evaluatePhase6ShellCommand(
     return { output: [session.cwd], exitCode: 0 };
   }
 
-  const base = evaluateLocalShellCommand(trimmed, files, commits);
+  // Unwrap optional `wsl.exe -d <distro> -- ` prefix when running inside Deep WSL
+  const unwrapped = trimmed.replace(/^wsl\.exe\s+-d\s+\S+\s+--\s+/, '');
+
+  // Direct OS-aware Tier 1/2/3 execution matching `runners.toml`
+  const runMatch = unwrapped.match(
+    /^(?:run|node|py\s+-3|python3?|rustc|javac|ruby|php|dotnet-script|lua|perl|zig\s+run|kotlinc|dart\s+run|elixir|Rscript|runghc|bash|zsh|fish|sh|npx(?:\.cmd)?(?:\s+--yes)?\s+tsx|go\s+run|cargo\s+run\s+--|g(?:\+\+)?(?:\s+-std=c\+\+20)?|gcc|clang(?:\+\+)?(?:\s+-std=c\+\+20)?|pwsh(?:\s+-NoProfile)?(?:\s+-ExecutionPolicy\s+Bypass)?\s+-File|cmd\.exe\s+\/C|sqlite3\s+:memory:\s+"\.read|return\s+--validate-(?:json|yaml))\s+([^\s"]+)/
+  );
+  if (runMatch) {
+    const targetPath = runMatch[1].replace(/^["']|["']$/g, '');
+    const targetFile = files.find(
+      (f) => f.path === targetPath || f.name === targetPath || f.path.endsWith(`/${targetPath}`)
+    );
+    if (!targetFile) {
+      return { output: [`File not found: ${targetPath}`], exitCode: 1 };
+    }
+    const result = runCodeFileLocally(targetFile, stdinText);
+    return { output: result.output, exitCode: result.exitCode };
+  }
+
+  const base = evaluateLocalShellCommand(unwrapped, files, commits);
   const failed = base.output.some(
     (l) => l.startsWith('Unknown command') || l.startsWith('File not found') || l.startsWith('Usage:')
   );

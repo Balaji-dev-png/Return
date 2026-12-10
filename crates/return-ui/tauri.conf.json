@@ -29,8 +29,43 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "appimage", "msi", "nsis"],
-    "shortDescription": "Minimal monochrome code editor in Rust",
-    "longDescription": "Cross-platform minimalist monochrome code editor built with Rust, ropey, and 100% local data storage."
+    "targets": ["nsis", "msi", "appimage", "deb"],
+    "createUpdaterArtifacts": true,
+    "category": "DeveloperTool",
+    "shortDescription": "Minimal monochrome code editor for Windows x64 and Linux x64",
+    "longDescription": "Local-first minimalist monochrome code editor built with Rust and Tauri v2 for Windows 10 1903+ (x64) and Linux (Ubuntu 22.04+, Fedora 40+, Arch x64).",
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "",
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "compression": "lzma",
+        "displayLanguageSelector": false
+      },
+      "wix": {
+        "language": "en-US",
+        "upgradeCode": "7B438C0F-F4F5-4664-A233-A59B5582D899"
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "devel",
+        "priority": "optional",
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0",
+          "libayatana-appindicator3-1",
+          "libxkbcommon0",
+          "fontconfig"
+        ]
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
   }
 }
