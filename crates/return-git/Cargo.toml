@@ -1,0 +1,13 @@
+[package]
+name = "return-git"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "100% local Git engine (status, stage/unstage, commit/amend, branches, tags, stash, merge/rebase/cherry-pick, gutter diff, gitignore, optional local CLI remote sync) for return."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+similar.workspace = true
+ignore.workspace = true

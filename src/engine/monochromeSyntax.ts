@@ -220,21 +220,104 @@ export function tokenizeLine(
 
 export function extractFoldRegions(lines: string[], largeFileMode: boolean): FoldRegion[] {
   if (largeFileMode || lines.length > 20000) return [];
-  const stack: Array<{ line: number; label: string }> = [];
-  const regions: FoldRegion[] = [];
+  const stack: Array<{ line: number; ch: string; label: string }> = [];
+  const regionStack: Array<{ line: number; label: string }> = [];
+  const byStart = new Map<number, FoldRegion>();
 
+  const regionStartRe = /^\s*(?:\/\/|#|\/\*|<!--)\s*#?region\b(.*)$/i;
+  const regionEndRe = /^\s*(?:\/\/|#|\/\*|<!--)\s*#?endregion\b/i;
+
+  // 0. Explicit #region / #endregion markers
   for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    if (trimmed.endsWith('{') || trimmed.endsWith('[')) {
-      stack.push({ line: i, label: trimmed });
-    } else if ((trimmed.startsWith('}') || trimmed.startsWith(']')) && stack.length > 0) {
-      const top = stack.pop()!;
+    const startMatch = lines[i].match(regionStartRe);
+    if (startMatch) {
+      const label = startMatch[1]?.trim() || '#region';
+      regionStack.push({ line: i, label: `#region ${label}`.trim() });
+      continue;
+    }
+    if (regionEndRe.test(lines[i]) && regionStack.length > 0) {
+      const top = regionStack.pop()!;
       if (i > top.line) {
-        regions.push({ startLine: top.line, endLine: i, label: top.label });
+        byStart.set(top.line, { startLine: top.line, endLine: i, label: top.label });
       }
     }
   }
-  return regions.sort((a, b) => a.startLine - b.startLine);
+
+  // 1. Bracket-delimited blocks ({...}, [...], (...))
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('#')) continue;
+    if (trimmed.endsWith('{') || trimmed.endsWith('[') || trimmed.endsWith('(')) {
+      stack.push({ line: i, ch: trimmed[trimmed.length - 1], label: trimmed });
+    } else if (
+      (trimmed.startsWith('}') || trimmed.startsWith(']') || trimmed.startsWith(')')) &&
+      stack.length > 0
+    ) {
+      const top = stack.pop()!;
+      if (i > top.line && !byStart.has(top.line)) {
+        byStart.set(top.line, { startLine: top.line, endLine: i, label: top.label });
+      }
+    }
+  }
+
+  // 2. Indentation-based blocks (Python, YAML, TOML, Markdown, etc.)
+  const indentOf = (s: string) => {
+    let n = 0;
+    for (const c of s) {
+      if (c === ' ') n += 1;
+      else if (c === '\t') n += 4;
+      else break;
+    }
+    return n;
+  };
+
+  for (let i = 0; i < lines.length - 1; i++) {
+    if (byStart.has(i)) continue;
+    const trimmed = lines[i].trim();
+    if (!trimmed) continue;
+    const baseIndent = indentOf(lines[i]);
+    let j = i + 1;
+    let lastContentLine = i;
+    while (j < lines.length) {
+      const jt = lines[j].trim();
+      if (!jt) {
+        j += 1;
+        continue;
+      }
+      if (indentOf(lines[j]) > baseIndent) {
+        lastContentLine = j;
+        j += 1;
+      } else {
+        break;
+      }
+    }
+    if (lastContentLine > i + 1) {
+      byStart.set(i, { startLine: i, endLine: lastContentLine, label: trimmed });
+    }
+  }
+
+  return Array.from(byStart.values()).sort((a, b) => a.startLine - b.startLine);
+}
+
+/**
+ * Compute nesting depth (1-based) of each fold region so "Fold Level 1..4"
+ * matches VS Code's Ctrl+K Ctrl+1..4 behavior.
+ */
+export function computeFoldDepthMap(regions: FoldRegion[]): Map<number, number> {
+  const depthMap = new Map<number, number>();
+  for (const r of regions) {
+    let depth = 1;
+    for (const other of regions) {
+      if (
+        other.startLine < r.startLine &&
+        other.endLine >= r.endLine
+      ) {
+        depth += 1;
+      }
+    }
+    depthMap.set(r.startLine, depth);
+  }
+  return depthMap;
 }
 
 export function findStickyScope(

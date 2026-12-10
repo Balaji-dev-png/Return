@@ -5,6 +5,12 @@ members = [
     "crates/return-syntax",
     "crates/return-lsp",
     "crates/return-plugins",
+    "crates/return-ext-bridge",
+    "crates/return-git",
+    "crates/return-terminal",
+    "crates/return-dap",
+    "crates/return-tasks",
+    "crates/return-remote",
     "crates/return-ui",
     "crates/return-cli",
 ]

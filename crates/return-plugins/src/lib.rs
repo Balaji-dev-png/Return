@@ -1,11 +1,18 @@
 //! `return-plugins`: Local Extism/Wasmtime WASM plugins, hybrid Git (`gitoxide` + `git` CLI),
 //! cross-platform `portable-pty` terminal, local Task Runner, and local DAP Debugger.
 
+pub mod contributions;
 pub mod dap;
 pub mod git;
 pub mod terminal;
 pub mod wasm;
 
+pub use contributions::{
+    should_activate, validate_sideload_manifest, ContributedCommand, ContributedKeybinding,
+    ContributedLanguage, ContributedMenuItem, ContributedSettingProperty, ContributedSnippet,
+    ContributedTheme, ContributedView, ExtensionContributions, ExtensionPackageManifest,
+    ExtensionRuntimeKind, OpenVsxPolicy,
+};
 pub use dap::{format_dap_request, run_local_task, BreakpointSpec, DapClient, LocalTaskDefinition, TaskOutput};
 pub use git::{
     compute_text_diff, git_blame_file, git_stage_and_commit, inspect_repo_status, BlameLine,

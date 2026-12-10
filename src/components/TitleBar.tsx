@@ -79,6 +79,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => onSelectTab(tab.id)}
+                onAuxClick={(e) => {
+                  if (e.button === 1 && openTabs.length > 1) {
+                    e.preventDefault();
+                    onCloseTab(tab.id);
+                  }
+                }}
                 className={`group h-full flex items-center gap-2 px-3 text-[12px] cursor-pointer transition-colors duration-100 whitespace-nowrap shrink-0 border-b ${
                   isActive
                     ? 'border-ink-primary text-ink-primary font-medium'
@@ -115,7 +121,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           type="button"
           onClick={() => onToggleDrawer('explorer')}
-          title="Files (Ctrl+B)"
+          title="Files (Ctrl+B / Ctrl+Shift+E)"
           className={`flex items-center gap-1.5 px-2 py-1 text-[12px] whitespace-nowrap shrink-0 transition-colors duration-100 ${
             activeDrawer === 'explorer'
               ? 'text-ink-primary bg-subtle font-medium'
@@ -129,7 +135,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           type="button"
           onClick={() => onToggleDrawer('search')}
-          title="Workspace Search (Ctrl+Shift+F)"
+          title="Search & Replace in Files (Ctrl+Shift+F / Ctrl+Shift+H)"
           className={`flex items-center gap-1.5 px-2 py-1 text-[12px] whitespace-nowrap shrink-0 transition-colors duration-100 ${
             activeDrawer === 'search'
               ? 'text-ink-primary bg-subtle font-medium'
@@ -143,7 +149,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           type="button"
           onClick={() => onToggleDrawer('git')}
-          title="Local Git (Ctrl+Shift+G)"
+          title="Source Control (Ctrl+Shift+G)"
           className={`flex items-center gap-1.5 px-2 py-1 text-[12px] whitespace-nowrap shrink-0 transition-colors duration-100 ${
             activeDrawer === 'git'
               ? 'text-ink-primary bg-subtle font-medium'
@@ -185,7 +191,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           type="button"
           onClick={() => onToggleDrawer('history')}
-          title="Local History (Ctrl+H)"
+          title="Local History (Ctrl+Alt+H)"
           className={`flex items-center gap-1.5 px-2 py-1 text-[12px] whitespace-nowrap shrink-0 transition-colors duration-100 ${
             activeDrawer === 'history'
               ? 'text-ink-primary bg-subtle font-medium'
@@ -199,7 +205,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           type="button"
           onClick={onToggleSplit}
-          title={splitEnabled ? 'Close Split Pane' : 'Split Pane'}
+          title={splitEnabled ? 'Close Split Pane (Ctrl+\\)' : 'Split Editor (Ctrl+\\)'}
           className={`flex items-center gap-1.5 px-2 py-1 text-[12px] whitespace-nowrap shrink-0 transition-colors duration-100 ${
             splitEnabled
               ? 'text-ink-primary bg-subtle font-medium'
@@ -212,7 +218,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           type="button"
           onClick={onOpenPalette}
-          title="Command Palette (Ctrl+Shift+P)"
+          title="Command Palette (Ctrl+Shift+P / F1)"
           className="flex items-center gap-1.5 px-2 py-1 text-[12px] text-ink-secondary hover:text-ink-primary whitespace-nowrap shrink-0 transition-colors duration-100"
         >
           <Command className="w-3.5 h-3.5" strokeWidth={1.5} />

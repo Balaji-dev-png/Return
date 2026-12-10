@@ -45,8 +45,8 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = ({
     const inkPrimary = styles.getPropertyValue('--ink-primary').trim() || '#ffffff';
     const inkMuted = styles.getPropertyValue('--ink-muted').trim() || '#666666';
     const hairline = styles.getPropertyValue('--border-strong').trim() || '#404040';
-    const errColor = styles.getPropertyValue('--diag-error').trim() || '#c94a4a';
-    const warnColor = styles.getPropertyValue('--diag-warn').trim() || '#c48f3a';
+    const errColor = styles.getPropertyValue('--ink-primary').trim() || '#ffffff';
+    const warnColor = styles.getPropertyValue('--ink-secondary').trim() || '#a8a8a8';
 
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
@@ -73,12 +73,18 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = ({
       ctx.fillRect(x, y, barW, 1.2);
     }
 
-    // Diagnostic ticks (muted red / amber only)
-    ctx.globalAlpha = 0.85;
+    // Proposal A monochrome diagnostic ticks (solid bar for errors, hollow bar for warnings)
+    ctx.globalAlpha = 0.9;
     for (const d of diagnostics) {
       const y = Math.floor((d.line / totalLines) * (height - 4));
-      ctx.fillStyle = d.severity === 'error' ? errColor : warnColor;
-      ctx.fillRect(width - 6, y, 4, 2);
+      if (d.severity === 'error') {
+        ctx.fillStyle = errColor;
+        ctx.fillRect(width - 6, y, 4, 2.5);
+      } else {
+        ctx.strokeStyle = warnColor;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(width - 6 + 0.5, y + 0.5, 3, 2);
+      }
     }
 
     // Viewport lens box

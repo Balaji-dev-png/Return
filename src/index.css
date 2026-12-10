@@ -13,8 +13,10 @@
   --ink-secondary: #4a4a4a;
   --ink-muted: #8a8a8a;
   --ink-faint: #b8b8b8;
-  --diag-error: #b43434;
-  --diag-warn: #a6721e;
+  --diag-error: #000000;
+  --diag-warn: #525252;
+  --hatch-line: rgba(0, 0, 0, 0.14);
+  --diff-added-bg: rgba(0, 0, 0, 0.055);
   --font-ui: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -31,8 +33,10 @@
   --ink-secondary: #a8a8a8;
   --ink-muted: #666666;
   --ink-faint: #3d3d3d;
-  --diag-error: #c94a4a;
-  --diag-warn: #c48f3a;
+  --diag-error: #ffffff;
+  --diag-warn: #b0b0b0;
+  --hatch-line: rgba(255, 255, 255, 0.14);
+  --diff-added-bg: rgba(255, 255, 255, 0.065);
 }
 
 .high-contrast {
@@ -40,6 +44,8 @@
   --border-strong: #000000;
   --ink-secondary: #111111;
   --ink-muted: #333333;
+  --hatch-line: rgba(0, 0, 0, 0.25);
+  --diff-added-bg: rgba(0, 0, 0, 0.1);
 }
 
 .dark.high-contrast {
@@ -47,6 +53,8 @@
   --border-strong: #ffffff;
   --ink-secondary: #efefef;
   --ink-muted: #cccccc;
+  --hatch-line: rgba(255, 255, 255, 0.26);
+  --diff-added-bg: rgba(255, 255, 255, 0.12);
 }
 
 @theme inline {
@@ -65,6 +73,51 @@
   --color-diag-warn: var(--diag-warn);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-code);
+}
+
+/* Proposal A — Zero-color architectural hairline & 45-degree hatching primitives */
+.diag-error-underline {
+  text-decoration-line: underline;
+  text-decoration-style: double;
+  text-decoration-color: var(--ink-primary);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.diag-warn-underline {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--ink-secondary);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.diff-hatch-removed {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 4px,
+    var(--hatch-line) 4px,
+    var(--hatch-line) 5px
+  );
+}
+
+.diff-tint-added {
+  background-color: var(--diff-added-bg);
+  box-shadow: inset 2px 0 0 var(--ink-primary);
+}
+
+.diff-rail-modified {
+  box-shadow: inset 2px 0 0 var(--ink-secondary);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--ink-secondary) 0,
+    var(--ink-secondary) 3px,
+    transparent 3px,
+    transparent 6px
+  );
+  background-size: 2px 100%;
+  background-repeat: no-repeat;
 }
 
 html,
@@ -87,6 +140,49 @@ body,
   font-family: var(--font-code);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "liga" 1, "calt" 1;
+}
+
+.font-code-no-ligatures {
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+
+/* Monochrome bracket pair depth hierarchy (Proposal A: weight & underline, zero color) */
+.bracket-depth-0 {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.bracket-depth-1 {
+  color: var(--ink-secondary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+}
+
+.bracket-depth-2 {
+  color: var(--ink-primary);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-style: solid;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+}
+
+.bracket-depth-3 {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+/* Monochrome checkerboard backdrop for natural-color user image previews */
+.checkerboard-monochrome {
+  background-image:
+    linear-gradient(45deg, var(--bg-subtle) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--bg-subtle) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--bg-subtle) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--bg-subtle) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 
 .tabular-nums {

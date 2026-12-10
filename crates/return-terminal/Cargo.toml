@@ -1,0 +1,12 @@
+[package]
+name = "return-terminal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Integrated real PTY terminal host (portable-pty), shell profiles, command decorations, link detection, and env injection for return."
+
+[dependencies]
+portable-pty.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+regex.workspace = true

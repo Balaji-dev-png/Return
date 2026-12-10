@@ -102,7 +102,7 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
                   <div
                     className={`flex px-3 ${
                       line.kind === 'removed'
-                        ? 'bg-subtle text-ink-primary'
+                        ? 'diff-hatch-removed text-ink-primary'
                         : line.kind === 'added'
                           ? 'bg-canvas text-ink-faint'
                           : 'text-ink-secondary'
@@ -111,12 +111,12 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
                     <span className="w-10 text-right pr-3 text-ink-muted tabular-nums select-none shrink-0">
                       {line.oldLine ?? ''}
                     </span>
-                    <span className="w-4 select-none shrink-0 font-semibold">
+                    <span className="w-4 select-none shrink-0 font-semibold text-ink-primary">
                       {line.kind === 'removed' ? '−' : ' '}
                     </span>
                     <span
                       className={`whitespace-pre overflow-x-hidden ${
-                        line.kind === 'removed' ? 'line-through opacity-80' : ''
+                        line.kind === 'removed' ? 'opacity-85' : ''
                       }`}
                     >
                       {line.kind === 'added' ? '' : line.text}
@@ -127,7 +127,7 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
                   <div
                     className={`flex px-3 ${
                       line.kind === 'added'
-                        ? 'bg-subtle text-ink-primary font-medium'
+                        ? 'diff-tint-added text-ink-primary font-medium'
                         : line.kind === 'removed'
                           ? 'bg-canvas text-ink-faint'
                           : 'text-ink-secondary'
@@ -136,7 +136,7 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
                     <span className="w-10 text-right pr-3 text-ink-muted tabular-nums select-none shrink-0">
                       {line.newLine ?? ''}
                     </span>
-                    <span className="w-4 select-none shrink-0 font-semibold">
+                    <span className="w-4 select-none shrink-0 font-semibold text-ink-primary">
                       {line.kind === 'added' ? '+' : ' '}
                     </span>
                     <span className="whitespace-pre overflow-x-hidden">
@@ -153,9 +153,9 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
                   key={idx}
                   className={`flex px-3 border-b border-hairline/30 ${
                     line.kind === 'added'
-                      ? 'bg-subtle text-ink-primary font-medium'
+                      ? 'diff-tint-added text-ink-primary font-medium'
                       : line.kind === 'removed'
-                        ? 'bg-subtle/60 text-ink-secondary line-through'
+                        ? 'diff-hatch-removed text-ink-secondary'
                         : 'text-ink-secondary'
                   }`}
                 >

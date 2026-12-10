@@ -374,11 +374,52 @@ export function executeSandboxedPlugin(
 
 // --- Local Terminal Command Evaluator (Browser Preview Parity for portable-pty) ---
 
+export interface ShellExecutionResult {
+  output: string[];
+  clear?: boolean;
+  createFilePath?: string;
+  deleteFileId?: string;
+  commitMessage?: string;
+}
+
+export function completeShellInput(
+  rawInput: string,
+  files: WorkspaceFile[]
+): string {
+  const parts = rawInput.split(/\s+/);
+  const commands = [
+    'help',
+    'ls',
+    'pwd',
+    'cat',
+    'wc',
+    'grep',
+    'touch',
+    'rm',
+    'git',
+    'cargo',
+    'echo',
+    'clear',
+  ];
+  if (parts.length <= 1) {
+    const prefix = parts[0] ?? '';
+    const match = commands.find((c) => c.startsWith(prefix));
+    return match ? `${match} ` : rawInput;
+  }
+  const last = parts[parts.length - 1] ?? '';
+  const fileMatch = files.find((f) => f.path.startsWith(last) || f.name.startsWith(last));
+  if (fileMatch) {
+    parts[parts.length - 1] = fileMatch.path;
+    return parts.join(' ');
+  }
+  return rawInput;
+}
+
 export function evaluateLocalShellCommand(
   rawCommand: string,
   files: WorkspaceFile[],
   commits: LocalGitCommit[]
-): { output: string[]; clear?: boolean } {
+): ShellExecutionResult {
   const trimmed = rawCommand.trim();
   if (!trimmed) return { output: [] };
   const [cmd, ...args] = trimmed.split(/\s+/);
@@ -390,20 +431,49 @@ export function evaluateLocalShellCommand(
       return {
         output: [
           'return local terminal (preview shell · native desktop uses portable-pty ConPTY/Unix PTY)',
-          'Commands: ls, pwd, cat <path>, wc <path>, git status, git log, cargo test, cargo clippy, clear',
+          'Commands: ls, pwd, cat <path>, wc <path>, grep <pattern>, touch <path>, rm <path>,',
+          '          git status, git diff [path], git blame <path>, git commit -m "<msg>", git log, cargo test, clear',
         ],
       };
     case 'pwd':
       return { output: ['/workspace/return'] };
-    case 'ls':
-      return { output: files.map((f) => f.path) };
+    case 'ls': {
+      const filter = args[0] ?? '';
+      return {
+        output: files
+          .map((f) => f.path)
+          .filter((p) => !filter || p.startsWith(filter)),
+      };
+    }
     case 'echo':
       return { output: [args.join(' ')] };
+    case 'touch': {
+      const target = args[0]?.trim();
+      if (!target) return { output: ['usage: touch <relative/path>'] };
+      if (files.some((f) => f.path === target)) {
+        return { output: [`Updated timestamp for ${target}`] };
+      }
+      return {
+        output: [`Created local file: ${target}`],
+        createFilePath: target,
+      };
+    }
+    case 'rm': {
+      const target = args[0]?.trim();
+      if (!target) return { output: ['usage: rm <relative/path>'] };
+      const found = files.find((f) => f.path === target || f.name === target);
+      if (!found) return { output: [`rm: ${target}: No such local file`] };
+      if (files.length <= 1) return { output: ['rm: cannot remove the last remaining file'] };
+      return {
+        output: [`Removed local file: ${found.path}`],
+        deleteFileId: found.id,
+      };
+    }
     case 'cat': {
       const target = args[0];
       const f = files.find((item) => item.path === target || item.name === target);
       if (!f) return { output: [`cat: ${target ?? ''}: No such local file`] };
-      return { output: f.content.split('\n').slice(0, 40) };
+      return { output: f.content.split('\n').slice(0, 60) };
     }
     case 'wc': {
       const target = args[0];
@@ -414,18 +484,74 @@ export function evaluateLocalShellCommand(
       const bytes = new TextEncoder().encode(f.content).length;
       return { output: [`  ${lines}  ${words}  ${bytes} ${f.path}`] };
     }
+    case 'grep': {
+      const pat = args.join(' ').replace(/^["']|["']$/g, '');
+      if (!pat) return { output: ['usage: grep <pattern>'] };
+      const out: string[] = [];
+      for (const f of files) {
+        if (f.largeFileMode) continue;
+        const fLines = f.content.split('\n');
+        fLines.forEach((line, idx) => {
+          if (line.toLowerCase().includes(pat.toLowerCase()) && out.length < 40) {
+            out.push(`${f.path}:${idx + 1}: ${line.trim()}`);
+          }
+        });
+      }
+      return { output: out.length > 0 ? out : [`No matches for "${pat}"`] };
+    }
     case 'git': {
       const sub = args[0];
+      const base = commits[0]?.files ?? {};
       if (sub === 'status') {
-        const base = commits[0]?.files ?? {};
         const changed = files
           .filter((f) => !f.largeFileMode && base[f.path] !== f.content)
-          .map((f) => `  M  ${f.path}`);
+          .map((f) => `  ${base[f.path] === undefined ? '??' : ' M'} ${f.path}`);
         return {
           output: [
             `On branch main (${commits[0]?.sha ?? 'HEAD'})`,
             ...(changed.length > 0 ? changed : ['nothing to commit, working tree clean']),
           ],
+        };
+      }
+      if (sub === 'diff') {
+        const targetArg = args[1];
+        const targets = targetArg
+          ? files.filter((f) => f.path === targetArg || f.name === targetArg)
+          : files.filter((f) => !f.largeFileMode && base[f.path] !== f.content);
+        if (targets.length === 0) return { output: ['No working tree differences.'] };
+        const out: string[] = [];
+        for (const f of targets.slice(0, 3)) {
+          out.push(`--- a/${f.path}`, `+++ b/${f.path}`);
+          const hunks = computeLineDiff(base[f.path] ?? '', f.content);
+          for (const h of hunks) {
+            if (h.kind !== 'equal' && out.length < 60) {
+              out.push(`${h.kind === 'added' ? '+' : '-'}${h.text}`);
+            }
+          }
+        }
+        return { output: out };
+      }
+      if (sub === 'blame') {
+        const target = args[1];
+        const f = files.find((item) => item.path === target || item.name === target);
+        if (!f) return { output: ['usage: git blame <path>'] };
+        const fLines = f.content.split('\n').slice(0, 25);
+        return {
+          output: fLines.map((line, i) => {
+            const b = getBlameForLine(commits, f.path, line);
+            return `${b.sha.padEnd(11)} (${b.author.padEnd(10)} ${String(i + 1).padStart(3)}) ${line}`;
+          }),
+        };
+      }
+      if (sub === 'commit') {
+        const msgMatch = trimmed.match(/-m\s+["']([^"']+)["']/);
+        const msg = msgMatch?.[1] ?? args.slice(2).join(' ').replace(/^["']|["']$/g, '');
+        if (!msg) return { output: ['usage: git commit -m "your message"'] };
+        const changedCount = files.filter((f) => !f.largeFileMode && base[f.path] !== f.content).length;
+        if (changedCount === 0) return { output: ['nothing to commit, working tree clean'] };
+        return {
+          output: [`[main] ${msg} (${changedCount} file(s) changed)`],
+          commitMessage: msg,
         };
       }
       if (sub === 'log') {
@@ -435,7 +561,7 @@ export function evaluateLocalShellCommand(
           ),
         };
       }
-      return { output: [`git: supported preview subcommands: status, log (native Tauri runs full local git CLI)`] };
+      return { output: ['git: supported subcommands: status, diff, blame, commit -m "...", log'] };
     }
     case 'cargo': {
       const sub = args[0] ?? 'check';

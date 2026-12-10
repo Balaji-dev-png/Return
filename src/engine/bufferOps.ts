@@ -144,26 +144,152 @@ export function toggleCommentSelection(
 ): { content: string; selStart: number; selEnd: number } {
   const prefix = getCommentPrefix(language);
   const lines = content.split('\n');
-  const startLine = offsetToPosition(content, selStart).line;
-  const endLine = offsetToPosition(content, selEnd).line;
+  const startPos = offsetToPosition(content, selStart);
+  const effectiveEnd =
+    selEnd > selStart && content[selEnd - 1] === '\n' ? selEnd - 1 : selEnd;
+  const endPos = offsetToPosition(content, effectiveEnd);
+  const startLine = startPos.line;
+  const endLine = endPos.line;
 
-  const targetIndices: number[] = [];
+  const nonEmptyIndices: number[] = [];
   for (let i = startLine; i <= endLine; i++) {
-    targetIndices.push(i);
-  }
-  const allCommented = targetIndices.every((i) => lines[i].trimStart().startsWith(prefix));
-
-  for (const i of targetIndices) {
-    if (allCommented) {
-      lines[i] = lines[i].replace(new RegExp(`^(\\s*)${escapeRegExp(prefix)}\\s?`), '$1');
-    } else {
-      lines[i] = lines[i].replace(/^(\s*)/, `$1${prefix} `);
+    if (lines[i].trim().length > 0 || startLine === endLine) {
+      nonEmptyIndices.push(i);
     }
+  }
+  const allCommented =
+    nonEmptyIndices.length > 0 &&
+    nonEmptyIndices.every((i) => lines[i].trimStart().startsWith(prefix));
+
+  let minIndent = Infinity;
+  if (!allCommented) {
+    for (const i of nonEmptyIndices) {
+      const m = lines[i].match(/^[ \t]*/);
+      minIndent = Math.min(minIndent, m ? m[0].length : 0);
+    }
+    if (!Number.isFinite(minIndent)) minIndent = 0;
+  }
+
+  let startDelta = 0;
+  let totalDelta = 0;
+
+  for (const i of nonEmptyIndices) {
+    const before = lines[i];
+    if (allCommented) {
+      lines[i] = before.replace(new RegExp(`^([ \\t]*)${escapeRegExp(prefix)} ?`), '$1');
+    } else {
+      lines[i] = `${before.slice(0, minIndent)}${prefix} ${before.slice(minIndent)}`;
+    }
+    const diff = lines[i].length - before.length;
+    if (i === startLine) startDelta = diff;
+    totalDelta += diff;
   }
 
   const nextContent = lines.join('\n');
-  const nextStart = lineStartOffset(nextContent, startLine);
-  const nextEnd = Math.min(nextContent.length, lineStartOffset(nextContent, endLine + 1));
+  if (selStart === selEnd) {
+    const nextPos = Math.max(lineStartOffset(nextContent, startLine), selStart + startDelta);
+    return { content: nextContent, selStart: nextPos, selEnd: nextPos };
+  }
+  return {
+    content: nextContent,
+    selStart: Math.max(0, selStart + startDelta),
+    selEnd: Math.max(0, selEnd + totalDelta),
+  };
+}
+
+export function toggleBlockComment(
+  content: string,
+  selStart: number,
+  selEnd: number,
+  language: string
+): { content: string; selStart: number; selEnd: number } {
+  const [open, close] =
+    language === 'python'
+      ? ['"""', '"""']
+      : language === 'markdown'
+        ? ['<!-- ', ' -->']
+        : ['/* ', ' */'];
+
+  const selected = content.slice(selStart, selEnd);
+  if (selected.startsWith(open.trim()) && selected.endsWith(close.trim())) {
+    const inner = selected
+      .replace(new RegExp(`^${escapeRegExp(open.trim())} ?`), '')
+      .replace(new RegExp(` ?${escapeRegExp(close.trim())}$`), '');
+    const next = content.slice(0, selStart) + inner + content.slice(selEnd);
+    return { content: next, selStart, selEnd: selStart + inner.length };
+  }
+
+  const wrapped = `${open}${selected}${close}`;
+  const next = content.slice(0, selStart) + wrapped + content.slice(selEnd);
+  if (selStart === selEnd) {
+    const caret = selStart + open.length;
+    return { content: next, selStart: caret, selEnd: caret };
+  }
+  return { content: next, selStart, selEnd: selStart + wrapped.length };
+}
+
+export function indentLines(
+  content: string,
+  selStart: number,
+  selEnd: number,
+  tabSize: number,
+  insertSpaces: boolean
+): { content: string; selStart: number; selEnd: number } {
+  const unit = insertSpaces ? ' '.repeat(tabSize) : '\t';
+  const lines = content.split('\n');
+  const startLine = offsetToPosition(content, selStart).line;
+  const effectiveEnd =
+    selEnd > selStart && content[selEnd - 1] === '\n' ? selEnd - 1 : selEnd;
+  const endLine = offsetToPosition(content, effectiveEnd).line;
+
+  let addedTotal = 0;
+  for (let i = startLine; i <= endLine; i++) {
+    lines[i] = unit + lines[i];
+    addedTotal += unit.length;
+  }
+  return {
+    content: lines.join('\n'),
+    selStart: selStart + unit.length,
+    selEnd: selEnd + addedTotal,
+  };
+}
+
+export function outdentLines(
+  content: string,
+  selStart: number,
+  selEnd: number,
+  tabSize: number,
+  insertSpaces: boolean
+): { content: string; selStart: number; selEnd: number } {
+  const lines = content.split('\n');
+  const startLine = offsetToPosition(content, selStart).line;
+  const effectiveEnd =
+    selEnd > selStart && content[selEnd - 1] === '\n' ? selEnd - 1 : selEnd;
+  const endLine = offsetToPosition(content, effectiveEnd).line;
+
+  let firstRemoved = 0;
+  let totalRemoved = 0;
+  const spaceRe = new RegExp(`^ {1,${tabSize}}`);
+
+  for (let i = startLine; i <= endLine; i++) {
+    let removed = 0;
+    if (lines[i].startsWith('\t')) {
+      lines[i] = lines[i].slice(1);
+      removed = 1;
+    } else if (insertSpaces || lines[i].startsWith(' ')) {
+      const m = lines[i].match(spaceRe);
+      if (m) {
+        lines[i] = lines[i].slice(m[0].length);
+        removed = m[0].length;
+      }
+    }
+    if (i === startLine) firstRemoved = removed;
+    totalRemoved += removed;
+  }
+
+  const nextContent = lines.join('\n');
+  const nextStart = Math.max(lineStartOffset(nextContent, startLine), selStart - firstRemoved);
+  const nextEnd = Math.max(nextStart, selEnd - totalRemoved);
   return { content: nextContent, selStart: nextStart, selEnd: nextEnd };
 }
 
@@ -174,8 +300,12 @@ export function moveLines(
   direction: -1 | 1
 ): { content: string; selStart: number; selEnd: number } {
   const lines = content.split('\n');
-  const startLine = offsetToPosition(content, selStart).line;
-  const endLine = offsetToPosition(content, selEnd).line;
+  const startPos = offsetToPosition(content, selStart);
+  const effectiveEnd =
+    selEnd > selStart && content[selEnd - 1] === '\n' ? selEnd - 1 : selEnd;
+  const endPos = offsetToPosition(content, effectiveEnd);
+  const startLine = startPos.line;
+  const endLine = endPos.line;
 
   if (direction === -1 && startLine === 0) return { content, selStart, selEnd };
   if (direction === 1 && endLine >= lines.length - 1) return { content, selStart, selEnd };
@@ -185,30 +315,50 @@ export function moveLines(
     const above = lines[startLine - 1];
     lines.splice(startLine - 1, block.length + 1, ...block, above);
     const next = lines.join('\n');
-    const newStart = lineStartOffset(next, startLine - 1);
-    return { content: next, selStart: newStart, selEnd: newStart };
+    const shift = -(above.length + 1);
+    return {
+      content: next,
+      selStart: Math.max(0, selStart + shift),
+      selEnd: Math.max(0, selEnd + shift),
+    };
   } else {
     const below = lines[endLine + 1];
     lines.splice(startLine, block.length + 1, below, ...block);
     const next = lines.join('\n');
-    const newStart = lineStartOffset(next, startLine + 1);
-    return { content: next, selStart: newStart, selEnd: newStart };
+    const shift = below.length + 1;
+    return {
+      content: next,
+      selStart: Math.min(next.length, selStart + shift),
+      selEnd: Math.min(next.length, selEnd + shift),
+    };
   }
 }
 
 export function duplicateLines(
   content: string,
   selStart: number,
-  selEnd: number
+  selEnd: number,
+  direction: 'up' | 'down' = 'down'
 ): { content: string; selStart: number; selEnd: number } {
   const lines = content.split('\n');
   const startLine = offsetToPosition(content, selStart).line;
-  const endLine = offsetToPosition(content, selEnd).line;
+  const effectiveEnd =
+    selEnd > selStart && content[selEnd - 1] === '\n' ? selEnd - 1 : selEnd;
+  const endLine = offsetToPosition(content, effectiveEnd).line;
   const block = lines.slice(startLine, endLine + 1);
+  const insertedTextLen = block.join('\n').length + 1;
+
   lines.splice(endLine + 1, 0, ...block);
   const next = lines.join('\n');
-  const newStart = lineStartOffset(next, endLine + 1);
-  return { content: next, selStart: newStart, selEnd: newStart };
+
+  if (direction === 'up') {
+    return { content: next, selStart, selEnd };
+  }
+  return {
+    content: next,
+    selStart: Math.min(next.length, selStart + insertedTextLen),
+    selEnd: Math.min(next.length, selEnd + insertedTextLen),
+  };
 }
 
 export function deleteLines(
@@ -217,13 +367,262 @@ export function deleteLines(
   selEnd: number
 ): { content: string; selStart: number; selEnd: number } {
   const lines = content.split('\n');
-  const startLine = offsetToPosition(content, selStart).line;
-  const endLine = offsetToPosition(content, selEnd).line;
-  lines.splice(startLine, endLine - startLine + 1);
+  const startPos = offsetToPosition(content, selStart);
+  const effectiveEnd =
+    selEnd > selStart && content[selEnd - 1] === '\n' ? selEnd - 1 : selEnd;
+  const endLine = offsetToPosition(content, effectiveEnd).line;
+  lines.splice(startPos.line, endLine - startPos.line + 1);
   if (lines.length === 0) lines.push('');
   const next = lines.join('\n');
-  const newStart = lineStartOffset(next, Math.min(startLine, lines.length - 1));
+  const targetLine = Math.min(startPos.line, lines.length - 1);
+  const targetCol = Math.min(startPos.utf16Col, lines[targetLine].length);
+  const newStart = lineStartOffset(next, targetLine) + targetCol;
   return { content: next, selStart: newStart, selEnd: newStart };
+}
+
+export function insertLineRelative(
+  content: string,
+  offset: number,
+  direction: 'above' | 'below',
+  tabSize: number,
+  insertSpaces: boolean
+): { content: string; selStart: number; selEnd: number } {
+  const lineStart = content.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
+  const rawEnd = content.indexOf('\n', offset);
+  const lineEnd = rawEnd === -1 ? content.length : rawEnd;
+  const currentLine = content.slice(lineStart, lineEnd);
+  const leading = currentLine.match(/^[ \t]*/)?.[0] ?? '';
+
+  if (direction === 'above') {
+    const inserted = `${leading}\n`;
+    const next = content.slice(0, lineStart) + inserted + content.slice(lineStart);
+    const caret = lineStart + leading.length;
+    return { content: next, selStart: caret, selEnd: caret };
+  }
+
+  const nextIndent = computeAutoIndent(content, lineEnd, tabSize, insertSpaces);
+  const inserted = `\n${nextIndent}`;
+  const next = content.slice(0, lineEnd) + inserted + content.slice(lineEnd);
+  const caret = lineEnd + inserted.length;
+  return { content: next, selStart: caret, selEnd: caret };
+}
+
+export function selectLineRange(
+  content: string,
+  selStart: number,
+  selEnd: number
+): { selStart: number; selEnd: number } {
+  const startLineStart = content.lastIndexOf('\n', Math.max(0, selStart - 1)) + 1;
+  const scanFrom = selEnd > selStart && content[selEnd - 1] === '\n' ? selEnd : selEnd;
+  const nextNl = content.indexOf('\n', scanFrom);
+  const nextEnd = nextNl === -1 ? content.length : nextNl + 1;
+  return { selStart: startLineStart, selEnd: nextEnd };
+}
+
+export function computeSmartHomeOffset(content: string, offset: number): number {
+  const lineStart = content.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
+  const rawEnd = content.indexOf('\n', offset);
+  const lineEnd = rawEnd === -1 ? content.length : rawEnd;
+  const lineText = content.slice(lineStart, lineEnd);
+  const firstNonWs = lineText.search(/\S/);
+  if (firstNonWs === -1) return lineStart;
+  const indentOffset = lineStart + firstNonWs;
+  return offset === indentOffset ? lineStart : indentOffset;
+}
+
+export function joinLines(
+  content: string,
+  selStart: number,
+  selEnd: number
+): { content: string; selStart: number; selEnd: number } {
+  const lines = content.split('\n');
+  const startLine = offsetToPosition(content, selStart).line;
+  const endLine = offsetToPosition(content, selEnd).line;
+  const targetEnd = startLine === endLine ? Math.min(lines.length - 1, startLine + 1) : endLine;
+  if (targetEnd <= startLine) return { content, selStart, selEnd };
+
+  const joined = lines
+    .slice(startLine, targetEnd + 1)
+    .map((l, idx) => (idx === 0 ? l.trimEnd() : l.trim()))
+    .filter((l, idx) => idx === 0 || l.length > 0)
+    .join(' ');
+  lines.splice(startLine, targetEnd - startLine + 1, joined);
+  const next = lines.join('\n');
+  const pos = lineStartOffset(next, startLine) + joined.length;
+  return { content: next, selStart: pos, selEnd: pos };
+}
+
+export function sortSelectedLines(
+  content: string,
+  selStart: number,
+  selEnd: number,
+  ascending: boolean
+): { content: string; selStart: number; selEnd: number } {
+  const lines = content.split('\n');
+  const startLine = selStart === selEnd ? 0 : offsetToPosition(content, selStart).line;
+  const effectiveEnd =
+    selEnd > selStart && content[selEnd - 1] === '\n' ? selEnd - 1 : selEnd;
+  const endLine = selStart === selEnd ? lines.length - 1 : offsetToPosition(content, effectiveEnd).line;
+  const slice = lines.slice(startLine, endLine + 1);
+  slice.sort((a, b) => (ascending ? a.localeCompare(b) : b.localeCompare(a)));
+  lines.splice(startLine, endLine - startLine + 1, ...slice);
+  const next = lines.join('\n');
+  const nextStart = lineStartOffset(next, startLine);
+  const nextEnd = Math.min(next.length, lineStartOffset(next, endLine + 1));
+  return { content: next, selStart: nextStart, selEnd: nextEnd };
+}
+
+export function transformSelectionCase(
+  content: string,
+  selStart: number,
+  selEnd: number,
+  mode: 'upper' | 'lower' | 'title'
+): { content: string; selStart: number; selEnd: number } {
+  let start = selStart;
+  let end = selEnd;
+  if (start === end) {
+    while (start > 0 && /[A-Za-z0-9_]/.test(content[start - 1])) start -= 1;
+    while (end < content.length && /[A-Za-z0-9_]/.test(content[end])) end += 1;
+  }
+  if (start === end) return { content, selStart, selEnd };
+  const raw = content.slice(start, end);
+  const transformed =
+    mode === 'upper'
+      ? raw.toUpperCase()
+      : mode === 'lower'
+        ? raw.toLowerCase()
+        : raw.replace(/\b\w/g, (ch) => ch.toUpperCase());
+  const next = content.slice(0, start) + transformed + content.slice(end);
+  return { content: next, selStart: start, selEnd: start + transformed.length };
+}
+
+export function expandSelectionRange(
+  content: string,
+  selStart: number,
+  selEnd: number
+): { selStart: number; selEnd: number } {
+  // 1. Expand to word
+  let wStart = selStart;
+  let wEnd = selEnd;
+  while (wStart > 0 && /[A-Za-z0-9_]/.test(content[wStart - 1])) wStart -= 1;
+  while (wEnd < content.length && /[A-Za-z0-9_]/.test(content[wEnd])) wEnd += 1;
+  if (wStart < selStart || wEnd > selEnd) {
+    return { selStart: wStart, selEnd: wEnd };
+  }
+
+  // 2. Expand to enclosing quotes or brackets
+  const pairs: Array<[string, string]> = [
+    ['"', '"'],
+    ["'", "'"],
+    ['`', '`'],
+    ['(', ')'],
+    ['[', ']'],
+    ['{', '}'],
+  ];
+  for (const [open, close] of pairs) {
+    let left = selStart - 1;
+    let depth = 0;
+    while (left >= 0) {
+      if (open !== close && content[left] === close) depth += 1;
+      else if (content[left] === open) {
+        if (depth === 0) break;
+        depth -= 1;
+      }
+      left -= 1;
+    }
+    if (left >= 0) {
+      let right = selEnd;
+      depth = 0;
+      while (right < content.length) {
+        if (open !== close && content[right] === open) depth += 1;
+        else if (content[right] === close) {
+          if (depth === 0) break;
+          depth -= 1;
+        }
+        right += 1;
+      }
+      if (right < content.length) {
+        // First expand to inside delimiters, then include delimiters
+        if (left + 1 < selStart || right > selEnd) {
+          return { selStart: left + 1, selEnd: right };
+        }
+        if (left < selStart || right + 1 > selEnd) {
+          return { selStart: left, selEnd: right + 1 };
+        }
+      }
+    }
+  }
+
+  // 3. Expand to whole line, then whole document
+  const lineStart = content.lastIndexOf('\n', Math.max(0, selStart - 1)) + 1;
+  const rawLineEnd = content.indexOf('\n', selEnd);
+  const lineEnd = rawLineEnd === -1 ? content.length : rawLineEnd;
+  if (lineStart < selStart || lineEnd > selEnd) {
+    return { selStart: lineStart, selEnd: lineEnd };
+  }
+  return { selStart: 0, selEnd: content.length };
+}
+
+export function matchGlobPattern(filePath: string, rawPattern: string): boolean {
+  const trimmed = rawPattern.trim();
+  if (!trimmed) return true;
+  const patterns = trimmed
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (patterns.length === 0) return true;
+
+  return patterns.some((pat) => {
+    const escaped = pat
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*\*/g, '.__DBLSTAR__.')
+      .replace(/\*/g, '[^/]*')
+      .replace(/\.__DBLSTAR__\./g, '.*')
+      .replace(/\?/g, '.');
+    const re = new RegExp(`(^|/)${escaped}$`, 'i');
+    return re.test(filePath) || filePath.toLowerCase().includes(pat.toLowerCase());
+  });
+}
+
+export function applyPreserveCase(matched: string, replacement: string): string {
+  if (!matched || !replacement) return replacement;
+  const letters = matched.replace(/[^A-Za-z]/g, '');
+  if (!letters) return replacement;
+  if (letters === letters.toUpperCase()) return replacement.toUpperCase();
+  if (letters === letters.toLowerCase()) return replacement.toLowerCase();
+  if (
+    letters[0] === letters[0].toUpperCase() &&
+    letters.slice(1) === letters.slice(1).toLowerCase()
+  ) {
+    return replacement[0].toUpperCase() + replacement.slice(1).toLowerCase();
+  }
+  return replacement;
+}
+
+export function replaceInContent(
+  content: string,
+  query: SearchQuery,
+  replacement: string
+): { content: string; count: number } {
+  const re = buildSearchRegex(query);
+  if (!re) return { content, count: 0 };
+  let count = 0;
+  const next = content.replace(re, (...args) => {
+    count += 1;
+    const matchStr = args[0] as string;
+    let resolved = replacement;
+    if (query.isRegex) {
+      // Support standard $1, $2 regex capture groups like VS Code
+      const captures = args.slice(1, -2) as string[];
+      resolved = replacement.replace(/\$(\d+|&)/g, (_, token: string) => {
+        if (token === '&') return matchStr;
+        const idx = parseInt(token, 10) - 1;
+        return captures[idx] ?? '';
+      });
+    }
+    return query.preserveCase ? applyPreserveCase(matchStr, resolved) : resolved;
+  });
+  return { content: next, count };
 }
 
 export function expandSnippet(
@@ -239,13 +638,23 @@ export function expandSnippet(
   const snippets: Record<string, Record<string, string>> = {
     rust: {
       fn: `fn name() -> Result<(), Error> {\n${indent}    todo!()\n${indent}}`,
-      struct: `#[derive(Debug, Clone)]\npub struct Name {\n${indent}    pub field: String,\n${indent}}`,
+      struct: `#[derive(Debug, Clone)]\n${indent}pub struct Name {\n${indent}    pub field: String,\n${indent}}`,
       test: `#[test]\n${indent}fn test_case() {\n${indent}    assert!(true);\n${indent}}`,
       impl: `impl Name {\n${indent}    pub fn new() -> Self {\n${indent}        Self {}\n${indent}    }\n${indent}}`,
+      match: `match value {\n${indent}    Some(v) => v,\n${indent}    None => return,\n${indent}}`,
     },
     typescript: {
       fn: `export function name(): void {\n${indent}  \n${indent}}`,
       iface: `export interface Name {\n${indent}  id: string;\n${indent}}`,
+      clg: `console.log()`,
+    },
+    javascript: {
+      fn: `export function name() {\n${indent}  \n${indent}}`,
+      clg: `console.log()`,
+    },
+    python: {
+      def: `def name() -> None:\n${indent}    pass`,
+      cls: `class Name:\n${indent}    def __init__(self) -> None:\n${indent}        pass`,
     },
   };
 

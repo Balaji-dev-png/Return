@@ -1,14 +1,25 @@
 //! `return-syntax`: Tree-sitter dynamic grammar loader + TextMate fallback
 //! mapped strictly onto monochrome typographic token styles.
 
+pub mod emmet;
 pub mod highlighter;
+pub mod lang_config;
 pub mod registry;
+pub mod schema;
 
+pub use emmet::{
+    expand_emmet_abbreviation, extract_region_markers, organize_imports, RegionFold,
+};
 pub use highlighter::{
     capture_index_to_monochrome, textmate_scope_to_monochrome, DynamicTreeSitterEngine,
     TextMateFallbackEngine, CAPTURE_NAMES,
 };
+pub use lang_config::{
+    default_language_configuration, AutoClosingPair, CommentRule, IndentationRules,
+    LanguageConfiguration,
+};
 pub use registry::{parse_language_jsonc, LanguageDefinition, LanguageRegistry, SyntaxError, SyntaxResult};
+pub use schema::{validate_json_schema, validate_yaml_schema, SchemaDiagnostic};
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;

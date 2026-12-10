@@ -10,7 +10,7 @@ import type {
 } from '../types/editor';
 import { escapeRegExp, offsetToPosition, parseJsonc } from './bufferOps';
 
-interface IndexedSymbol {
+export interface IndexedSymbol {
   name: string;
   kind: 'fn' | 'struct' | 'trait' | 'var';
   signature: string;
@@ -119,6 +119,10 @@ export function indexWorkspaceSymbols(files: WorkspaceFile[]): IndexedSymbol[] {
   return symbols;
 }
 
+export function getDocumentSymbols(file: WorkspaceFile): IndexedSymbol[] {
+  return indexWorkspaceSymbols([file]);
+}
+
 export function extractWordAt(content: string, offset: number): { word: string; start: number; end: number } {
   let start = offset;
   let end = offset;
@@ -169,6 +173,23 @@ export function getCompletions(
     }
   }
 
+  // Local buffer identifiers (VS Code word-based suggestions fallback)
+  if (!file.largeFileMode && file.content.length < 150_000) {
+    const wordMatches = file.content.match(/\b[A-Za-z_][A-Za-z0-9_]{2,}\b/g) ?? [];
+    for (const w of wordMatches) {
+      if (seen.has(w) || w === prefix) continue;
+      if (!lower || w.toLowerCase().startsWith(lower)) {
+        seen.add(w);
+        items.push({
+          label: w,
+          insertText: w,
+          kind: 'var',
+          detail: 'Local identifier',
+        });
+      }
+    }
+  }
+
   // Sort prefix matches first
   items.sort((a, b) => {
     const aStarts = a.label.toLowerCase().startsWith(lower) ? 0 : 1;
@@ -177,7 +198,7 @@ export function getCompletions(
     return a.label.localeCompare(b.label);
   });
 
-  return { prefix: word ? prefix : '', startOffset: start, items: items.slice(0, 12) };
+  return { prefix: word ? prefix : '', startOffset: start, items: items.slice(0, 14) };
 }
 
 export function getHoverInfo(

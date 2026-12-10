@@ -2,10 +2,15 @@
 
 pub mod client;
 pub mod formatter;
+pub mod installer;
 pub mod protocol;
 
 pub use client::{parse_publish_diagnostics, LspClient, PublishedDiagnostics};
 pub use formatter::run_local_formatter;
+pub use installer::{
+    bundled_language_servers, encode_semantic_tokens_data, extract_document_links,
+    is_server_installed, BundledLspServer, DocumentLinkItem, LspCapabilityMatrix, RawSemanticToken,
+};
 pub use protocol::{read_frame, write_frame, LspError, LspResult};
 
 use serde::{Deserialize, Serialize};
